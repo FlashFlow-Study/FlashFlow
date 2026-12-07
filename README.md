@@ -1,18 +1,18 @@
 # FlashFlow Study
 
-![Website](SHIELDS_BASE/website?url=https%3A%2F%2Fflashflowstudy.com&label=flashflowstudy.com&logo=googlechrome&logoColor=white)
-![License](SHIELDS_BASE/github/license/FlashFlow-Study/FlashFlow)
-![Last commit](SHIELDS_BASE/github/last-commit/FlashFlow-Study/FlashFlow)
-![Repo size](SHIELDS_BASE/github/repo-size/FlashFlow-Study/FlashFlow)
-![GitHub stars](SHIELDS_BASE/github/stars/FlashFlow-Study/FlashFlow?style=flat)
-![GitHub forks](SHIELDS_BASE/github/forks/FlashFlow-Study/FlashFlow?style=flat)
-![GitHub issues](SHIELDS_BASE/github/issues/FlashFlow-Study/FlashFlow)
-![Contributors](SHIELDS_BASE/github/contributors/FlashFlow-Study/FlashFlow)
+![Website](https://img.shields.io/website?url=https%3A%2F%2Fflashflowstudy.com&label=flashflowstudy.com&logo=googlechrome&logoColor=white)
+![License](https://img.shields.io/github/license/FlashFlow-Study/FlashFlow)
+![Last commit](https://img.shields.io/github/last-commit/FlashFlow-Study/FlashFlow)
+![Repo size](https://img.shields.io/github/repo-size/FlashFlow-Study/FlashFlow)
+![GitHub stars](https://img.shields.io/github/stars/FlashFlow-Study/FlashFlow?style=flat)
+![GitHub forks](https://img.shields.io/github/forks/FlashFlow-Study/FlashFlow?style=flat)
+![GitHub issues](https://img.shields.io/github/issues/FlashFlow-Study/FlashFlow)
+![Contributors](https://img.shields.io/github/contributors/FlashFlow-Study/FlashFlow)
 
-![React](SHIELDS_BASE/badge/React-20232A?logo=react&logoColor=61DAFB)
-![Vite](SHIELDS_BASE/badge/Vite-646CFF?logo=vite&logoColor=white)
-![Tailwind CSS](SHIELDS_BASE/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)
-![JavaScript](SHIELDS_BASE/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 
 
 > A modern, student-focused study platform built for schools.
