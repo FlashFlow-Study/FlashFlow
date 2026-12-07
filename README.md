@@ -1,5 +1,18 @@
 # FlashFlow Study
 
+![CI](https://shields.io)
+![latest stable](https://shields.io)
+![license](https://shields.io)
+![GitHub stars](https://shields.io)
+![GitHub forks](https://shields.io)
+![GitHub issues](https://shields.io)
+![GitHub pull requests](https://shields.io)
+![Last commit](https://shields.io)
+![Repo size](https://shields.io)
+![Contributors](https://shields.io)
+[![license](https://shields.io)](https://github.com)
+
+
 > A modern, student-focused study platform built for schools.
 
 FlashFlow Study is a web-based learning platform designed to make revision and classroom study simpler for students and teachers.
