@@ -1,15 +1,18 @@
 # FlashFlow Study
 
-![CI](https://shields.io)
-![latest stable](https://shields.io)
-![license](https://shields.io)
-![GitHub stars](https://shields.io)
-![GitHub forks](https://shields.io)
-![GitHub issues](https://shields.io)
-![GitHub pull requests](https://shields.io)
-![Last commit](https://shields.io)
-![Repo size](https://shields.io)
-![Contributors](https://shields.io)
+![Website](SHIELDS_BASE/website?url=https%3A%2F%2Fflashflowstudy.com&label=flashflowstudy.com&logo=googlechrome&logoColor=white)
+![License](SHIELDS_BASE/github/license/FlashFlow-Study/FlashFlow)
+![Last commit](SHIELDS_BASE/github/last-commit/FlashFlow-Study/FlashFlow)
+![Repo size](SHIELDS_BASE/github/repo-size/FlashFlow-Study/FlashFlow)
+![GitHub stars](SHIELDS_BASE/github/stars/FlashFlow-Study/FlashFlow?style=flat)
+![GitHub forks](SHIELDS_BASE/github/forks/FlashFlow-Study/FlashFlow?style=flat)
+![GitHub issues](SHIELDS_BASE/github/issues/FlashFlow-Study/FlashFlow)
+![Contributors](SHIELDS_BASE/github/contributors/FlashFlow-Study/FlashFlow)
+
+![React](SHIELDS_BASE/badge/React-20232A?logo=react&logoColor=61DAFB)
+![Vite](SHIELDS_BASE/badge/Vite-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](SHIELDS_BASE/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)
+![JavaScript](SHIELDS_BASE/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)
 
 
 > A modern, student-focused study platform built for schools.
