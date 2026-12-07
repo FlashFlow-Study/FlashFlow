@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Loader2, Save, Trash2, Pencil, Plus, X, ImagePlus, Lock } from "lucide-react";
+import { Loader2, Save, Trash2, Pencil, Plus, X, ImagePlus } from "lucide-react";
 import { format } from "date-fns";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useSeo } from "@/lib/useSeo";
 import Markdown from "@/components/Markdown";
 import { excerpt } from "@/lib/markdown";
+import Forbidden from "@/pages/Forbidden";
 
 export default function AdminBlog() {
   const { user } = useAuth();
@@ -123,17 +124,7 @@ export default function AdminBlog() {
     }
   };
 
-  if (!isAdmin)
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <Lock className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <p className="font-display text-2xl text-foreground">Admins only</p>
-        <p className="mt-2 font-body text-sm text-muted-foreground">You don't have access to this page.</p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary">
-          ← Back home
-        </Link>
-      </div>
-    );
+  if (!isAdmin) return <Forbidden />;
 
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-8 py-8 md:py-12">

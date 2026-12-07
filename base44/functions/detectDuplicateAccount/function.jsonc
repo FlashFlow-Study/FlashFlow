@@ -1,0 +1,4 @@
+{
+  "name": "detectDuplicateAccount",
+  "entry": "entry.ts"
+}

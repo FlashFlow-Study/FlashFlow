@@ -33,6 +33,22 @@ export default async function(req) {
     if (!deckId) return Response.json({ error: 'deck_id is required' }, { status: 400 });
     if (!answers.length) return Response.json({ error: 'answers are required' }, { status: 400 });
 
+    // Authorise the caller against this deck before reading any of its questions.
+    const deck = await base44.asServiceRole.entities.Deck
+      .get(deckId)
+      .catch((e) => (e.status === 404 ? null : Promise.reject(e)));
+    const members = Array.isArray(deck?.classroom_members) ? deck.classroom_members : [];
+    const allowed =
+      !!deck &&
+      (deck.created_by_id === user.id ||
+        deck.owner_user_id === user.id ||
+        deck.is_public === true ||
+        deck.visibility === "unlisted" ||
+        members.includes(user.id));
+    if (!allowed) {
+      return Response.json({ error: "You don't have access to this deck." }, { status: 403 });
+    }
+
     const questionIds = answers.map((a) => a.question_id).filter(Boolean);
     // Load the referenced questions via service role so marking is reliable
     // regardless of read rules; scope tightly by deck + ids.
@@ -77,6 +93,57 @@ export default async function(req) {
       .map(({ idx }) => idx);
 
     let aiMarked = false;
+
+    // Short answers that didn't match the model answer exactly: check whether
+    // they say the same thing in different words. Batched into one LLM call.
+    const shortIndexes = results
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ r }) => r.question_type === "short_answer" && !r.awarded_marks && r.answer_text)
+      .map(({ idx }) => idx);
+
+    if (shortIndexes.length) {
+      const prompt = `You are an experienced UK exam marker checking short-answer responses.
+For each item, decide whether the student's answer means the same as the model answer. Accept it when it states the same required fact or gives the same value, even if it is worded differently, uses a synonym, has the words in a different order, or adds a little extra correct detail. Reject it when it leaves out the key fact, contradicts it, names a different process, substance or value, or is too vague to be equivalent.
+
+Return one result per item, in the order given, in the "results" array.
+
+Items to check:
+${shortIndexes.map((idx, i) => `--- Item ${i + 1} ---
+Question: ${results[idx].question_text}
+Model answer: ${results[idx].correct_answer}
+Student's answer:
+${results[idx].answer_text}`).join("\n\n")}`;
+
+      const llm = await base44.asServiceRole.integrations.Core.InvokeLLM({
+        prompt,
+        response_json_schema: {
+          type: "object",
+          properties: {
+            results: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  correct: { type: "boolean" },
+                },
+                required: ["correct"],
+              },
+            },
+          },
+          required: ["results"],
+        },
+      });
+
+      const llmResults = llm?.results || [];
+      shortIndexes.forEach((idx, i) => {
+        if (llmResults[i]?.correct === true) {
+          results[idx].awarded_marks = results[idx].marks || 1;
+          results[idx].feedback = "Accepted — your answer means the same as the model answer.";
+        }
+      });
+      aiMarked = true;
+    }
+
     if (extendedIndexes.length) {
       const prompt = `You are an experienced UK exam marker marking extended-response practice questions.
 Mark each answer strictly against its mark scheme. Award credit only where the student's answer hits a mark-scheme point. For each answer return "awarded_marks" (an integer from 0 up to the question's marks) and "feedback" (2 or 3 sentences pointing at which mark-scheme points were and were not hit, and how to improve).

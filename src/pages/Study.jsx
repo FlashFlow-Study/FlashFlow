@@ -12,10 +12,12 @@ import TypeMode from "@/components/study/TypeMode";
 import TestMode from "@/components/study/TestMode";
 import SpeakingMode from "@/components/study/SpeakingMode";
 import GridMode from "@/components/study/GridMode";
+import SmartReviewMode from "@/components/study/SmartReviewMode";
+import { loadDeckQueue, saveReview } from "@/lib/srsQueue";
 import { resolveDeckLanguages } from "@/lib/deckLanguages";
 import { playSound, warmupSounds } from "@/lib/sounds";
 
-const MODE_LABELS = { flashcards: "Flashcards", quiz: "Practice", type: "Type", test: "Test", grid: "Grid", speaking: "Speaking" };
+const MODE_LABELS = { flashcards: "Flashcards", quiz: "Practice", type: "Type", test: "Test", grid: "Grid", speaking: "Speaking", smart: "Smart review" };
 
 export default function Study() {
   const { id, mode } = useParams();
@@ -32,6 +34,8 @@ export default function Study() {
   const [varyDirection, setVaryDirection] = useState(true);
   const [questionCount, setQuestionCount] = useState(20);
   const [questions, setQuestions] = useState([]);
+  const [smartQueue, setSmartQueue] = useState(null);
+  const createdReviewsRef = useRef({});
   const recordedRef = useRef(false);
   const startTimeRef = useRef(null);
 
@@ -121,6 +125,27 @@ export default function Study() {
     })();
   }, [id, starredOnly, assignmentId]);
 
+  // Smart review queue: due cards in this set, oldest due first.
+  useEffect(() => {
+    if (mode !== "smart" || !user?.id || !cards.length) return;
+    let cancelled = false;
+    loadDeckQueue(user, id, cards)
+      .then((q) => { if (!cancelled) setSmartQueue(q); })
+      .catch(() => { if (!cancelled) setSmartQueue([]); });
+    return () => { cancelled = true; };
+  }, [mode, user?.id, id, cards]);
+
+  const handleSmartGrade = async (item, rating) => {
+    const saved = await saveReview({
+      user,
+      card: item.card,
+      review: item.review,
+      rating,
+      createdThisSession: createdReviewsRef.current,
+    });
+    createdReviewsRef.current[item.card.id] = saved.id;
+  };
+
   // Default question count for test mode (before the user starts)
   useEffect(() => {
     if (started) return;
@@ -158,6 +183,38 @@ export default function Study() {
       </div>
     );
 
+  if (mode === "smart" && smartQueue && smartQueue.length === 0) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <header className="border-b border-border">
+          <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
+            <Link to={`/deck/${id}`} className="font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground">
+              ← {deck.title}
+            </Link>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-primary">Smart review</span>
+          </div>
+        </header>
+        <main className="flex-1 flex items-center justify-center px-6 py-12">
+          <div className="max-w-md w-full text-center border border-border bg-card rounded-md p-8">
+            <h2 className="font-display text-2xl text-foreground">Nothing due in this set</h2>
+            <p className="mt-2 font-body text-sm text-muted-foreground">
+              Come back tomorrow, or study anyway.
+            </p>
+            <Link
+              to={`/study/${id}/flashcards`}
+              className="mt-6 inline-flex items-center gap-2 px-5 py-3 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest hover:opacity-90 transition-opacity rounded-md"
+            >
+              Study flashcards
+            </Link>
+            <Link to={`/deck/${id}`} className="mt-3 block font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground">
+              ← Back to deck
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   const gated = mode !== "flashcards" && mode !== "speaking";
   if (gated && !user) {
     return (
@@ -173,7 +230,7 @@ export default function Study() {
           </div>
         </header>
         <main className="flex-1 flex items-center justify-center px-6 py-12">
-          <div className="max-w-md w-full text-center border border-slate-200 bg-card rounded-md p-8">
+          <div className="max-w-md w-full text-center border border-border bg-card rounded-md p-8">
             <Lock className="w-8 h-8 text-primary mx-auto mb-4" />
             <h2 className="font-display text-2xl text-foreground">Sign in to continue</h2>
             <p className="mt-2 font-body text-sm text-muted-foreground">
@@ -195,6 +252,11 @@ export default function Study() {
   }
 
   const start = () => {
+    if (mode === "smart") {
+      setStarted(true);
+      playSound("start-practice");
+      return;
+    }
     const qs = buildQuestions(cards, { shuffle: randomize, varyDirection });
     const final = mode === "test" ? qs.slice(0, Math.min(questionCount, qs.length)) : qs;
     setQuestions(final);
@@ -241,6 +303,8 @@ export default function Study() {
             modeLabel={modeLabelText}
             deckTitle={deck.title}
             cardCount={cards.length}
+            smart={mode === "smart"}
+            dueCount={smartQueue?.length || 0}
             randomize={randomize}
             setRandomize={setRandomize}
             varyDirection={varyDirection}
@@ -251,6 +315,16 @@ export default function Study() {
             locked={locked}
             onStart={start}
             onCancel={() => (window.location.href = exitTarget)}
+          />
+        ) : mode === "smart" ? (
+          <SmartReviewMode
+            queue={smartQueue || []}
+            onGrade={handleSmartGrade}
+            onComplete={handleComplete}
+            onExit={() => (window.location.href = exitTarget)}
+            isTwoLanguages={deck.is_two_languages}
+            sourceLang={resolvedSource}
+            targetLang={resolvedTarget}
           />
         ) : (
           <Mode

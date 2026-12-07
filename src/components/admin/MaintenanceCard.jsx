@@ -14,6 +14,10 @@ export default function MaintenanceCard() {
   const [enabled, setEnabled] = useState(false);
   const [message, setMessage] = useState("");
   const [estimatedReturn, setEstimatedReturn] = useState("");
+  const [bannerEnabled, setBannerEnabled] = useState(false);
+  const [bannerMessage, setBannerMessage] = useState("");
+  const [bannerStarts, setBannerStarts] = useState("");
+  const [bannerEnds, setBannerEnds] = useState("");
 
   useEffect(() => {
     (async () => {
@@ -24,6 +28,10 @@ export default function MaintenanceCard() {
         setEnabled(!!rec?.enabled);
         setMessage(rec?.message || "");
         setEstimatedReturn(rec?.estimated_return || "");
+        setBannerEnabled(!!rec?.banner_enabled);
+        setBannerMessage(rec?.banner_message || "");
+        setBannerStarts((rec?.banner_starts_at || "").slice(0, 16));
+        setBannerEnds((rec?.banner_ends_at || "").slice(0, 16));
       } catch {
         /* no record yet — defaults are fine */
       } finally {
@@ -39,6 +47,10 @@ export default function MaintenanceCard() {
         enabled,
         message: message.trim(),
         estimated_return: estimatedReturn.trim(),
+        banner_enabled: bannerEnabled,
+        banner_message: bannerMessage.trim(),
+        banner_starts_at: bannerStarts,
+        banner_ends_at: bannerEnds,
       };
       let result;
       if (record?.id) {
@@ -49,10 +61,12 @@ export default function MaintenanceCard() {
       setRecord(result);
       setEnabled(!!result?.enabled);
       toast({
-        title: enabled ? "Maintenance mode enabled" : "Maintenance mode disabled",
+        title: "Saved",
         description: enabled
-          ? "Visitors now see the maintenance page."
-          : "The site is live again.",
+          ? "Maintenance mode is on — visitors see the maintenance page."
+          : bannerEnabled
+            ? "The site is live, and the downtime banner is set."
+            : "The site is live.",
       });
     } catch (e) {
       toast({
@@ -68,7 +82,24 @@ export default function MaintenanceCard() {
   const dirty =
     enabled !== !!record?.enabled ||
     message.trim() !== (record?.message || "").trim() ||
-    estimatedReturn.trim() !== (record?.estimated_return || "").trim();
+    estimatedReturn.trim() !== (record?.estimated_return || "").trim() ||
+    bannerEnabled !== !!record?.banner_enabled ||
+    bannerMessage.trim() !== (record?.banner_message || "").trim() ||
+    bannerStarts !== (record?.banner_starts_at || "") ||
+    bannerEnds !== (record?.banner_ends_at || "");
+
+  // Tells the admin what visitors are actually seeing right now.
+  const bannerStatus = (() => {
+    if (!bannerEnabled) return "";
+    const now = Date.now();
+    const start = bannerStarts ? new Date(bannerStarts).getTime() : null;
+    const end = bannerEnds ? new Date(bannerEnds).getTime() : null;
+    if (end && now > end) {
+      return "That window has ended, so nothing is showing. Set a new end time or switch the banner off.";
+    }
+    if (start && now < start) return "Scheduled — the banner appears when the start time arrives.";
+    return "Live now — shown on every page until the end time, or until you switch it off.";
+  })();
 
   return (
     <div className="p-6 border border-border bg-card rounded-xl">
@@ -141,6 +172,70 @@ export default function MaintenanceCard() {
             placeholder="e.g. within 2 hours"
             disabled={loading || saving}
           />
+        </div>
+
+        <div className="pt-5 border-t border-border space-y-4">
+          <div className="flex items-center justify-between gap-4 p-4 rounded-lg bg-muted/40 border border-border">
+            <div>
+              <p className="font-body text-sm font-medium text-foreground">
+                Planned downtime banner
+              </p>
+              <p className="font-body text-xs text-muted-foreground mt-0.5">
+                Announce upcoming maintenance on every page while the site stays up. The banner
+                clears itself once the end time passes.
+              </p>
+            </div>
+            <Switch
+              checked={bannerEnabled}
+              onCheckedChange={setBannerEnabled}
+              disabled={loading || saving}
+              aria-label="Toggle planned downtime banner"
+            />
+          </div>
+
+          {bannerEnabled && (
+            <>
+              <div className="space-y-1.5">
+                <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                  Banner message
+                </label>
+                <Textarea
+                  value={bannerMessage}
+                  onChange={(e) => setBannerMessage(e.target.value)}
+                  placeholder="e.g. Smart review will be offline while we upgrade the review engine."
+                  rows={2}
+                  disabled={loading || saving}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Starts (optional)
+                  </label>
+                  <Input
+                    type="datetime-local"
+                    value={bannerStarts}
+                    onChange={(e) => setBannerStarts(e.target.value)}
+                    disabled={loading || saving}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    Ends (optional)
+                  </label>
+                  <Input
+                    type="datetime-local"
+                    value={bannerEnds}
+                    onChange={(e) => setBannerEnds(e.target.value)}
+                    disabled={loading || saving}
+                  />
+                </div>
+              </div>
+
+              <p className="font-body text-xs text-muted-foreground">{bannerStatus}</p>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

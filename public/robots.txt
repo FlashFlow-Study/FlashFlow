@@ -6,3 +6,4 @@ Allow: /
 # account screens are behind auth and not indexed.
 
 Sitemap: https://flashflowstudy.com/sitemap.xml
+Sitemap: https://flashflowstudy.com/sitemap-decks.xml

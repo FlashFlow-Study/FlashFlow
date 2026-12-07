@@ -4,6 +4,9 @@ import { motion } from "framer-motion";
 import { Plus, Users, KeyRound, Loader2, GraduationCap, Copy, Check } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
+import { isClass } from "@/lib/studyGroups";
+import { loadAll } from "@/lib/query";
+import LoadError from "@/components/LoadError";
 
 function generateCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -18,6 +21,8 @@ export default function Classrooms() {
   const [classrooms, setClassrooms] = useState([]);
   const [memberships, setMemberships] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -26,21 +31,32 @@ export default function Classrooms() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      setLoading(true);
+      setLoadError(false);
       try {
+        // Both lists decide an empty state on this page, so either one failing
+        // is an error rather than "you have no classes".
         const [list, myMemberships] = await Promise.all([
-          base44.entities.Classroom.list("-created_date", 100),
-          base44.entities.ClassroomMembership.filter({ student_email: user?.email, status: "joined" }).catch(() => []),
+          loadAll(() => base44.entities.Classroom.list("-created_date", 100)),
+          loadAll(() =>
+            base44.entities.ClassroomMembership.filter({ student_email: user?.email, status: "joined" })
+          ),
         ]);
-        setClassrooms(list);
+        if (cancelled) return;
+        setClassrooms((list || []).filter(isClass));
         setMemberships(myMemberships);
       } catch {
-        /* ignore */
+        if (!cancelled) setLoadError(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [user?.email]);
+    return () => { cancelled = true; };
+  }, [user?.email, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   const myClassrooms = classrooms.filter((c) => c.created_by_id === user?.id);
   const joinedClassroomIds = new Set(memberships.map((m) => m.classroom_id));
@@ -175,6 +191,8 @@ export default function Classrooms() {
           <h2 className="font-display text-2xl text-foreground">My Classes</h2>
           {loading ? (
             <p className="mt-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Loading…</p>
+          ) : loadError ? (
+            <LoadError message="Couldn't load your classes." onRetry={reload} className="mt-4" />
           ) : myClassrooms.length === 0 ? (
             <div className="mt-4 p-8 border border-dashed border-slate-200 rounded-md text-center">
               <GraduationCap className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
@@ -205,6 +223,8 @@ export default function Classrooms() {
         </div>
         {loading ? (
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Loading…</p>
+        ) : loadError ? (
+          <LoadError message="Couldn't load your classes." onRetry={reload} />
         ) : joinedClassrooms.length === 0 ? (
           <div className="p-8 border border-dashed border-slate-200 rounded-md text-center">
             <KeyRound className="w-8 h-8 text-muted-foreground mx-auto mb-3" />

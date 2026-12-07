@@ -16,6 +16,7 @@ import {
   fmtDate,
 } from "@/lib/assignmentStatus";
 import { modeLabel, goalLabel } from "@/lib/assignments";
+import { useStudentNames } from "@/hooks/useStudentNames";
 
 function Stat({ label, value }) {
   return (
@@ -27,6 +28,7 @@ function Stat({ label, value }) {
 }
 
 export default function StudentDetailDialog({ open, onClose, assignment, member, completion }) {
+  const { nameFor } = useStudentNames(member ? [member] : []);
   if (!member) return null;
   const status = completionStatus(assignment, completion);
   const total = assignmentTotal(assignment);
@@ -42,7 +44,10 @@ export default function StudentDetailDialog({ open, onClose, assignment, member,
     <Dialog open={open} onOpenChange={(o) => !o && onClose?.()}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="font-display text-2xl">{member.student_email}</DialogTitle>
+          <DialogTitle className="font-display text-2xl">{nameFor(member)}</DialogTitle>
+          <DialogDescription className="font-mono text-xs text-muted-foreground">
+            {member.student_email}
+          </DialogDescription>
           <DialogDescription className="font-body text-sm">
             {assignment?.title} · {modeLabel(assignment?.mode)}
           </DialogDescription>

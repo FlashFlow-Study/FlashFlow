@@ -13,6 +13,22 @@
     "estimated_return": {
       "type": "string",
       "default": ""
+    },
+    "banner_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "banner_message": {
+      "type": "string",
+      "default": ""
+    },
+    "banner_starts_at": {
+      "type": "string",
+      "default": ""
+    },
+    "banner_ends_at": {
+      "type": "string",
+      "default": ""
     }
   },
   "required": [

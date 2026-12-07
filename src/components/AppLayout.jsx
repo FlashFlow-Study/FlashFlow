@@ -1,7 +1,6 @@
 import React from "react";
 import { Link, Outlet, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
-import BetaBadge from "@/components/BetaBadge";
 import Sidebar from "@/components/layout/Sidebar";
 import MobileNav from "@/components/layout/MobileNav";
 
@@ -11,7 +10,6 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const q = params.get("q") || "";
-  const isAdmin = user?.role === "admin";
 
   // Sidebar collapse state, remembered across visits.
   const [collapsed, setCollapsed] = React.useState(() => {
@@ -42,35 +40,31 @@ export default function AppLayout() {
           <Outlet />
         </main>
 
-        <footer className="border-t border-slate-200 bg-card pb-16 md:pb-0">
-          <div className="max-w-7xl mx-auto px-4 md:px-8 py-5 flex flex-wrap items-center justify-between gap-y-2 gap-x-5">
-            <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              © {new Date().getFullYear()} FlashFlow
-            </span>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <Link to="/about" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+        <footer className="border-t border-border bg-card pb-16 md:pb-0">
+          <div className="max-w-7xl mx-auto px-4 md:px-8 py-6">
+            {/* Company links only — product links live in the main navigation. */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <Link to="/about" className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
                 About
               </Link>
-              <Link to="/contact" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
-                Contact
-              </Link>
-              <Link to="/blog" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+              <Link to="/blog" className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
                 Blog
               </Link>
-              <Link to="/live" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-primary transition-colors">
-                Live <BetaBadge className="ml-1" />
+              <Link to="/status" className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+                Status
               </Link>
-              <Link to="/privacy" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+              <Link to="/contact" className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+                Contact
+              </Link>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground/70">
+              <Link to="/privacy" className="hover:text-foreground transition-colors">
                 Privacy
               </Link>
-              <Link to="/terms" className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors">
+              <Link to="/terms" className="hover:text-foreground transition-colors">
                 Terms
               </Link>
-              {isAdmin && (
-                <Link to="/admin" className="font-mono text-[10px] uppercase tracking-widest text-primary hover:underline">
-                  Admin
-                </Link>
-              )}
+              <span>© {new Date().getFullYear()} FlashFlow</span>
             </div>
           </div>
         </footer>

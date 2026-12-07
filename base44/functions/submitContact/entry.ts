@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { withEmailFooter } from '../../shared/emailFooter.ts';
+import { sha256Hex } from '../../shared/schoolVerification.ts';
 
 // Public contact-form submission endpoint (no user auth — visitors may be
 // anonymous), so input is validated and bounded, then the record is created and
@@ -68,6 +69,43 @@ export default async function(req) {
       return Response.json({ error: 'Bot verification failed' }, { status: 403 });
     }
     // --- end Turnstile verification ---
+
+    // --- Per-caller rate limit: 3 per hour, 10 per day ---
+    // Keyed on the signed-in user id when there is one, otherwise on a hash of
+    // the caller's IP address (the raw address is never stored).
+    // Public endpoint: a missing session simply means an anonymous visitor, so
+    // any auth lookup failure falls back to keying the limit on the IP.
+    const user = await base44.auth.me().catch(() => null);
+    const forwardedIp = (req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || '')
+      .split(',')[0]
+      .trim();
+    const identity = user?.id ? `user:${user.id}` : `ip:${await sha256Hex(forwardedIp || 'unknown')}`;
+    const now = Date.now();
+    const hourStart = new Date(Math.floor(now / 3600000) * 3600000).toISOString();
+    const dayStart = new Date(Math.floor(now / 86400000) * 86400000).toISOString();
+
+    const bump = async (key, limit, windowStart) => {
+      const found = await base44.asServiceRole.entities.ContactRateLimit.filter({ key });
+      const rows = Array.isArray(found) ? found : (found?.items || []);
+      const existing = rows[0];
+      if (!existing || existing.window_start !== windowStart) {
+        if (existing) {
+          await base44.asServiceRole.entities.ContactRateLimit.update(existing.id, { count: 1, window_start: windowStart });
+        } else {
+          await base44.asServiceRole.entities.ContactRateLimit.create({ key, count: 1, window_start: windowStart });
+        }
+        return true;
+      }
+      if ((existing.count || 0) >= limit) return false;
+      await base44.asServiceRole.entities.ContactRateLimit.update(existing.id, { count: (existing.count || 0) + 1 });
+      return true;
+    };
+
+    const withinHour = await bump(`${identity}:hour`, 3, hourStart);
+    const withinDay = withinHour ? await bump(`${identity}:day`, 10, dayStart) : false;
+    if (!withinHour || !withinDay) {
+      return Response.json({ error: 'Too many messages. Please try again later.' }, { status: 429 });
+    }
 
     const submitted_date = new Date().toISOString();
 

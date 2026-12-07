@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ShieldAlert, Search, Download, Trash2, UserRound, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Search, Download, Trash2, UserRound, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { base44 } from "@/api/base44Client";
 import { exportUserData, eraseUserData, downloadJson } from "@/lib/dataPrivacy";
+import Forbidden from "@/pages/Forbidden";
+import UserBadges from "@/components/UserBadges";
+import { useVerifications } from "@/hooks/useVerifications";
 
 export default function AdminDataPrivacy() {
   const { user } = useAuth();
@@ -17,21 +19,9 @@ export default function AdminDataPrivacy() {
   const [report, setReport] = useState(null);
   const [confirmText, setConfirmText] = useState("");
   const [mode, setMode] = useState(null); // "erase" | "erase_account"
+  const { badges } = useVerifications(target?.id ? [target.id] : []);
 
-  if (!isAdmin) {
-    return (
-      <div className="max-w-2xl mx-auto px-4 md:px-8 py-16 text-center">
-        <ShieldAlert className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <h1 className="font-display text-2xl text-foreground">Admins only</h1>
-        <p className="mt-2 font-body text-sm text-muted-foreground">
-          This data-privacy tool is restricted to administrators.
-        </p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary hover:underline">
-          ← Back home
-        </Link>
-      </div>
-    );
-  }
+  if (!isAdmin) return <Forbidden />;
 
   const findUser = async (e) => {
     e.preventDefault();
@@ -143,7 +133,10 @@ export default function AdminDataPrivacy() {
               <UserRound className="w-5 h-5 text-primary" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="font-display text-xl text-foreground truncate">{target.full_name || "Unnamed"}</p>
+              <p className="font-display text-xl text-foreground truncate">
+                {target.full_name || "Unnamed"}
+                <UserBadges verified={badges(target.id).verified} className="ml-1.5" size="h-4 w-4" />
+              </p>
               <p className="font-body text-sm text-muted-foreground truncate">{target.email}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-mono uppercase tracking-widest border border-slate-200 rounded text-muted-foreground">

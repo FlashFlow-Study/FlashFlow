@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, ShieldAlert, Check, X, Ban as BanIcon, Eye } from "lucide-react";
+import { Loader2, Check, X, Ban as BanIcon, Eye } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useSeo } from "@/lib/useSeo";
 import { toast } from "@/components/ui/use-toast";
+import Forbidden from "@/pages/Forbidden";
+import UserBadges from "@/components/UserBadges";
+import { useVerifications } from "@/hooks/useVerifications";
 
 const CATEGORY_LABEL = {
   inappropriate: "Inappropriate",
@@ -25,6 +28,7 @@ export default function AdminModeration() {
   const [users, setUsers] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
+  const { badges } = useVerifications([...flags.map((f) => f.user_id), ...bans.map((b) => b.user_id)]);
 
   useSeo("Moderation — Admin | FlashFlow", "Review flagged deck content and suspended accounts.");
 
@@ -138,15 +142,7 @@ export default function AdminModeration() {
     }
   };
 
-  if (!isAdmin)
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <ShieldAlert className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <p className="font-display text-2xl text-foreground">Admins only</p>
-        <p className="mt-2 font-body text-sm text-muted-foreground">You don't have access to this page.</p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary">← Back home</Link>
-      </div>
-    );
+  if (!isAdmin) return <Forbidden />;
 
   return (
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-8 md:py-12">
@@ -178,12 +174,16 @@ export default function AdminModeration() {
               <div className="divide-y divide-border border border-border rounded-md">
                 {suspendedBans.map((b) => {
                   const u = users[b.user_id] || {};
+                  const ub = badges(b.user_id);
                   const userFlags = pendingFlags.filter((f) => f.user_id === b.user_id);
                   return (
                     <div key={b.id} className="p-4">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-body text-sm text-foreground truncate">{u.full_name || u.email || b.user_id}</p>
+                          <p className="font-body text-sm text-foreground truncate">
+                            {u.full_name || u.email || b.user_id}
+                            <UserBadges verified={ub.verified} className="ml-1" size="h-3.5 w-3.5" />
+                          </p>
                           <p className="font-mono text-xs text-muted-foreground truncate">{b.email || u.email}</p>
                           <p className="mt-1 font-mono text-[10px] uppercase tracking-widest text-amber-600 dark:text-amber-400">
                             {b.flag_count || userFlags.length} flags · pending review
@@ -232,6 +232,7 @@ export default function AdminModeration() {
               <div className="divide-y divide-border border border-border rounded-md">
                 {pendingFlags.map((f) => {
                   const u = users[f.user_id] || {};
+                  const ub = badges(f.user_id);
                   return (
                     <div key={f.id} className="p-4">
                       <div className="flex items-start justify-between gap-3">
@@ -250,7 +251,10 @@ export default function AdminModeration() {
                             )}
                           </div>
                           <p className="mt-2 font-display text-base text-foreground truncate">{f.deck_title || "Untitled deck"}</p>
-                          <p className="font-mono text-xs text-muted-foreground truncate">by {u.full_name || u.email || f.user_id}</p>
+                          <p className="font-mono text-xs text-muted-foreground truncate">
+                            by {u.full_name || u.email || f.user_id}
+                            <UserBadges verified={ub.verified} className="ml-1" size="h-3 w-3" />
+                          </p>
                           {f.reason && <p className="mt-1 font-body text-sm text-foreground">{f.reason}</p>}
                         </div>
                         <div className="flex flex-col items-end gap-2 shrink-0">

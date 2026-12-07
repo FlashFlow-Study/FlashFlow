@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Zap, Copy, Check, Play, ArrowRight, Trophy, Crown, Users, Square } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useLiveGame } from "@/hooks/useLiveGame";
 import BetaBadge from "@/components/BetaBadge";
+import RoundTimer from "@/components/live/RoundTimer";
+import { useCountdown } from "@/hooks/useCountdown";
 
 const MODE_LABEL = { race: "Race", team: "Team" };
 
@@ -31,6 +33,16 @@ export default function LiveHost() {
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
 
+  // Race rounds run on a clock the projector shows to the room.
+  const liveGame = state?.game || null;
+  const raceClockOn = !!liveGame && liveGame.status === "in_progress" && liveGame.mode === "race";
+  const [deadline, setDeadline] = useState(0);
+  useEffect(() => {
+    if (!raceClockOn || !liveGame?.time_limit) { setDeadline(0); return; }
+    setDeadline(Date.now() + (liveGame.seconds_left || 0) * 1000);
+  }, [raceClockOn, liveGame?.current_round, liveGame?.card_started_at, liveGame?.time_limit]);
+  const remainingMs = useCountdown(deadline, raceClockOn);
+
   const call = async (name, payload) => {
     setBusy(name);
     try {
@@ -42,6 +54,20 @@ export default function LiveHost() {
       setBusy("");
     }
   };
+
+  // At the buzzer the round closes on its own (with a short grace so the last
+  // answers land), so the room never waits on the host to click Next.
+  const autoAdvancedRef = useRef(-1);
+  useEffect(() => {
+    if (!raceClockOn || !deadline || remainingMs > 0) return;
+    const round = liveGame?.current_round || 0;
+    if (autoAdvancedRef.current === round) return;
+    const t = setTimeout(() => {
+      autoAdvancedRef.current = round;
+      call("advanceLiveCard", { game_id: gameId, from_round: round });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [raceClockOn, deadline, remainingMs, liveGame?.current_round]);
 
   if (loading) return <Center>Preparing projector…</Center>;
   if (error) return <Center>{error}</Center>;
@@ -137,10 +163,25 @@ export default function LiveHost() {
             </div>
             <Bar value={game.race_progress} />
 
+            {deadline > 0 && game.time_limit > 0 && (
+              <div className="mt-6">
+                <RoundTimer remainingMs={remainingMs} totalSeconds={game.time_limit} large />
+              </div>
+            )}
+
             {host_card && (
               <div className="mt-6 p-8 border-2 border-primary rounded-lg text-center bg-card">
                 <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Current card</p>
                 <p className="mt-3 font-display text-4xl text-foreground">{host_card.front}</p>
+                {host_card.options?.length >= 2 && (
+                  <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                    {host_card.options.map((opt) => (
+                      <div key={opt} className="px-4 py-3 border border-border bg-background rounded-md font-body text-sm text-foreground">
+                        {opt}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -159,7 +200,7 @@ export default function LiveHost() {
             </div>
 
             <button
-              onClick={() => call("advanceLiveCard", { game_id: gameId })}
+              onClick={() => call("advanceLiveCard", { game_id: gameId, from_round: game.current_round || 0 })}
               disabled={busy === "advanceLiveCard"}
               className="mt-8 inline-flex items-center gap-2 px-5 py-3 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest hover:opacity-90 transition-opacity rounded-md disabled:opacity-60"
             >

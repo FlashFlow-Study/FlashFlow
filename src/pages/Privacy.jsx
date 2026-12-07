@@ -2,10 +2,11 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck, Database, Trash2, School, Lock, KeyRound, Cog, Clock, FileText } from "lucide-react";
 import { useSeo } from "@/lib/useSeo";
+import ThemeToggle from "@/components/ThemeToggle";
 
 function Section({ icon: Icon, title, children }) {
   return (
-    <section className="border-t border-slate-200 dark:border-slate-800 py-8 first:border-t-0 first:pt-0">
+    <section className="border-t border-border py-8 first:border-t-0 first:pt-0">
       <div className="flex items-center gap-3 mb-4">
         <span className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
           <Icon className="w-4 h-4 text-primary" />
@@ -201,10 +202,11 @@ export default function Privacy() {
         </p>
       </Section>
 
-      <div className="mt-10 border-t border-slate-200 dark:border-slate-800 pt-6">
+      <div className="mt-10 border-t border-border pt-6 flex flex-wrap items-center justify-between gap-4">
         <Link to="/" className="font-mono text-xs uppercase tracking-widest text-primary hover:underline">
           ← Back to FlashFlow
         </Link>
+        <ThemeToggle />
       </div>
     </div>
   );

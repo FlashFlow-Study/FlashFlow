@@ -1,0 +1,92 @@
+{
+  "name": "StatusUpdate",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "body": {
+      "type": "string",
+      "default": ""
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "investigating",
+        "identified",
+        "monitoring",
+        "resolved"
+      ],
+      "enumColors": [
+        "red",
+        "yellow",
+        "blue",
+        "green"
+      ],
+      "default": "investigating"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "minor",
+        "major",
+        "critical"
+      ],
+      "enumColors": [
+        "blue",
+        "yellow",
+        "red"
+      ],
+      "default": "minor"
+    },
+    "component": {
+      "type": "string",
+      "default": ""
+    },
+    "published": {
+      "type": "boolean",
+      "default": true
+    },
+    "published_at": {
+      "type": "string"
+    },
+    "resolved_at": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "status",
+    "severity"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.published": true
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

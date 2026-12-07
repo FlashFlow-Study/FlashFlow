@@ -20,6 +20,33 @@
     "is_verified": {
       "type": "boolean",
       "default": false
+    },
+    "verified_by": {
+      "type": "string",
+      "default": ""
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_action_by": {
+      "type": "string",
+      "default": ""
+    },
+    "last_action_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "override": {
+      "type": "boolean",
+      "default": false
+    },
+    "override_checks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
     }
   },
   "required": [

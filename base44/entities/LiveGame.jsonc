@@ -20,6 +20,18 @@
         "team"
       ]
     },
+    "answer_mode": {
+      "type": "string",
+      "enum": [
+        "typed",
+        "choice"
+      ],
+      "enumColors": [
+        "gray",
+        "blue"
+      ],
+      "default": "typed"
+    },
     "status": {
       "type": "string",
       "enum": [
@@ -58,6 +70,10 @@
     "winning_team": {
       "type": "number",
       "default": 0
+    },
+    "max_players": {
+      "type": "number",
+      "default": 100
     }
   },
   "required": [

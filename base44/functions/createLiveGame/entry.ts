@@ -12,6 +12,8 @@ export default async function(req) {
     const mode = (body?.mode || '').toString();
     if (!deck_id) return Response.json({ error: 'Pick a deck' }, { status: 400 });
     if (mode !== 'race' && mode !== 'team') return Response.json({ error: 'Pick a game mode' }, { status: 400 });
+    // How players answer: type it, or pick from options built out of the deck.
+    const answer_mode = (body?.answer_mode || '').toString() === 'choice' ? 'choice' : 'typed';
 
     const deck = await base44.asServiceRole.entities.Deck.get(deck_id).catch(() => null);
     if (!deck) return Response.json({ error: 'Deck not found' }, { status: 404 });
@@ -26,6 +28,12 @@ export default async function(req) {
     if (!canAccessDeck) {
       return Response.json({ error: "You don't have access to this deck" }, { status: 403 });
     }
+
+    // Verified hosts get double the participant cap.
+    const badges = await base44.asServiceRole.entities.CreatorBadge
+      .filter({ user_id: user.id }).catch(() => []);
+    const verifiedHost = user.role === 'admin' || (badges || []).some((b) => b.is_verified === true);
+    const max_players = verifiedHost ? 200 : 100;
 
     let join_code = '';
     for (let i = 0; i < 12; i++) {
@@ -43,6 +51,7 @@ export default async function(req) {
       deck_title: deck.title || '',
       join_code,
       mode,
+      answer_mode,
       status: 'lobby',
       host_user_id: user.id,
       current_card_id: '',
@@ -50,10 +59,11 @@ export default async function(req) {
       card_order: [],
       started_at: '',
       card_started_at: '',
-      winning_team: 0
+      winning_team: 0,
+      max_players
     });
 
-    return Response.json({ game_id: game.id, join_code, mode, deck_title: deck.title || '' });
+    return Response.json({ game_id: game.id, join_code, mode, answer_mode, max_players, deck_title: deck.title || '' });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

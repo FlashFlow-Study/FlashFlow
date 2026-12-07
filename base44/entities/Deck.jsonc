@@ -23,6 +23,10 @@
       ],
       "default": "private"
     },
+    "discover_listed": {
+      "type": "boolean",
+      "default": false
+    },
     "tags": {
       "type": "array",
       "items": {
@@ -58,6 +62,12 @@
     },
     "folder_id": {
       "type": "string"
+    },
+    "owner_user_id": {
+      "type": "string"
+    },
+    "owner_email": {
+      "type": "string"
     }
   },
   "required": [
@@ -68,6 +78,9 @@
       "$or": [
         {
           "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_user_id": "{{user.id}}"
         },
         {
           "data.is_public": true
@@ -84,10 +97,24 @@
       "created_by_id": "{{user.id}}"
     },
     "update": {
-      "created_by_id": "{{user.id}}"
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_user_id": "{{user.id}}"
+        }
+      ]
     },
     "delete": {
-      "created_by_id": "{{user.id}}"
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_user_id": "{{user.id}}"
+        }
+      ]
     }
   }
 }

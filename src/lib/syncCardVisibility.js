@@ -1,4 +1,5 @@
 import { base44 } from "@/api/base44Client";
+import { isClassDeck } from "@/lib/deckVisibility";
 
 /**
  * Re-sync a deck's cards' denormalized visibility fields (deck_is_public and
@@ -11,8 +12,11 @@ import { base44 } from "@/api/base44Client";
  * public and unlisted decks, since both are accessible via direct link to
  * logged-in users.
  */
-export async function syncDeckCardsVisibility(deckId, visibility, classroomMembers) {
-  const linkAccessible = visibility === "public" || visibility === "unlisted";
+export async function syncDeckCardsVisibility(deckId, visibility, classroomMembers, classroomId) {
+  // A class or group set is never link-accessible, whatever the deck field says.
+  const linkAccessible =
+    !isClassDeck({ classroom_id: classroomId }) &&
+    (visibility === "public" || visibility === "unlisted");
   const cards = await base44.entities.Card.filter({ deck_id: deckId }, undefined, 1000);
   if (!cards.length) return;
   await base44.entities.Card.bulkUpdate(

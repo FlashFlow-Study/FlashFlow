@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/use-toast";
+import { isDeckOwner } from "@/lib/deckOwnership";
 
 export default function ExamPractice() {
   const { deckId } = useParams();
@@ -38,7 +39,7 @@ export default function ExamPractice() {
     })();
   }, [deckId]);
 
-  const owner = !!user && deck?.created_by_id === user.id;
+  const owner = !!user && isDeckOwner(deck, user);
 
   const generate = async () => {
     setGenerating(true);

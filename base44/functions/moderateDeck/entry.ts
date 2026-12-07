@@ -1,8 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.52';
-
-// Number of pending/upheld moderation flags on a user's decks that triggers
-// an automatic account suspension pending admin review.
-const AUTO_SUSPEND_THRESHOLD = 3;
+import { AUTO_SUSPEND_THRESHOLD, uniqueFlagKeys } from '../../shared/moderation.ts';
 
 // Content moderation gate for decks going public/unlisted. Scans the deck's
 // title, description, all card fronts/backs, and any attached card images
@@ -29,6 +26,63 @@ export default async function(req: Request): Promise<Response> {
     if (!deck) return Response.json({ error: 'Deck not found' }, { status: 404 });
     if (deck.created_by_id !== user.id) {
       return Response.json({ error: 'Only the deck owner can request moderation' }, { status: 403 });
+    }
+
+    const svc = base44.asServiceRole;
+
+    // Discover listing is the verified-creator gate. Making a set public or
+    // unlisted is open to every creator; only the directory needs verification.
+    // Every listing path calls this gate, so it holds even if the control is
+    // bypassed.
+    if (body?.discover === true) {
+      const badges = await svc.entities.CreatorBadge.filter({ user_id: user.id }).catch(() => []);
+      const verified = user.role === 'admin' || (badges || []).some((b: any) => b.is_verified === true);
+      if (!verified) {
+        return Response.json(
+          {
+            blocked: 'verification',
+            error:
+              'Listing on Discover is for verified creators. You can still make this set public and share the link. Request verification at /verify.',
+          },
+          { status: 403 }
+        );
+      }
+      if (!(deck.is_public === true || deck.visibility === 'public')) {
+        return Response.json(
+          { error: 'Make this set public before listing it on Discover.' },
+          { status: 400 }
+        );
+      }
+      // It is already public, so the content scan ran when it was published.
+      return Response.json({ ok: true, deck_id: deckId, discover_ok: true });
+    }
+
+    // A class or group set is private to its members: never public or unlisted.
+    if (deck.classroom_id && (body?.visibility === 'public' || body?.visibility === 'unlisted')) {
+      return Response.json(
+        { error: 'A set shared with a class stays private to its members.' },
+        { status: 403 }
+      );
+    }
+
+    // One event = one flag. Re-scanning the same deck (a user clicking the
+    // publish toggle over and over, or reloading and retrying) must never stack
+    // flags on the account — only separate decks add up, so three separate
+    // events are needed before an account is suspended. The existing open flag
+    // is reused, and no new scan or suspension check runs.
+    const existingFlags = await svc.entities.ModerationFlag.filter({ user_id: user.id, deck_id: deckId });
+    const openFlag = existingFlags.find((f: any) => f.status === 'pending');
+    if (openFlag) {
+      const counted = uniqueFlagKeys(await svc.entities.ModerationFlag.filter({ user_id: user.id }));
+      return Response.json({
+        flagged: true,
+        category: openFlag.category,
+        severity: openFlag.severity,
+        reason: openFlag.reason || '',
+        suspended: false,
+        already_flagged: true,
+        pendingCount: counted.length,
+      });
     }
 
     const cards = await base44.entities.Card.filter({ deck_id: deckId }, 'order', 200);
@@ -65,7 +119,6 @@ ${content}
 
 Return a strict verdict. If the content is acceptable, set flagged=false and category="none". If flagged, name the single most relevant category and explain concisely (one sentence) which part of the content triggered it.`;
 
-    const svc = base44.asServiceRole;
     const result: any = await svc.integrations.Core.InvokeLLM({
       prompt,
       file_urls: imageUrls.length ? imageUrls : undefined,
@@ -103,10 +156,11 @@ Return a strict verdict. If the content is acceptable, set flagged=false and cat
       image_urls: imageUrls,
     });
 
-    // Auto-suspend if the user has accumulated too many pending flags. Only
-    // suspend if there isn't already a ban (pending or final) on the account.
+    // Auto-suspend if the user has accumulated too many open flags on separate
+    // decks. Only suspend if there isn't already a ban (pending or final) on
+    // the account.
     const userFlags = await svc.entities.ModerationFlag.filter({ user_id: user.id, status: 'pending' });
-    const pendingCount = userFlags.length;
+    const pendingCount = uniqueFlagKeys(userFlags).length;
     const existingBans = await svc.entities.Ban.filter({ user_id: user.id });
     let suspended = false;
     if (pendingCount >= AUTO_SUSPEND_THRESHOLD && existingBans.length === 0) {

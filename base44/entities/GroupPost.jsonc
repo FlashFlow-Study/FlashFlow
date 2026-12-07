@@ -1,0 +1,42 @@
+{
+  "name": "GroupPost",
+  "type": "object",
+  "properties": {
+    "classroom_id": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "author_name": {
+      "type": "string",
+      "default": ""
+    },
+    "author_user_id": {
+      "type": "string"
+    },
+    "pinned": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "classroom_id",
+    "body"
+  ],
+  "rls": {
+    "read": false,
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": false
+  }
+}

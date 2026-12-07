@@ -1,0 +1,4 @@
+{
+  "name": "sendSchoolVerifyCode",
+  "entry": "entry.ts"
+}

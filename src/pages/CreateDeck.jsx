@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, Trash2, Sparkles, Loader2, Upload } from "lucide-react";
+import { Plus, Trash2, Sparkles, Upload } from "lucide-react";
+import AiScanPanel from "@/components/create/AiScanPanel";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import ImportPanel from "@/components/ImportPanel";
@@ -13,7 +14,10 @@ import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG } from "@/lib/deckLanguages";
 import SwapSidesButton from "@/components/SwapSidesButton";
 import CardImageUpload from "@/components/CardImageUpload";
 import { syncDeckCardsVisibility } from "@/lib/syncCardVisibility";
+import { CLASS_DECK_PRIVATE_NOTE } from "@/lib/deckVisibility";
 import { toast } from "@/components/ui/use-toast";
+import DraftNotice from "@/components/DraftNotice";
+import { readDraft, writeDraft, clearDraft, draftHasContent } from "@/lib/draftDeck";
 
 export default function CreateDeck() {
   const { user } = useAuth();
@@ -27,12 +31,10 @@ export default function CreateDeck() {
   const [isPublic, setIsPublic] = useState(false);
   const [tags, setTags] = useState("");
   const [cards, setCards] = useState([{ front: "", back: "", orientation: "normal", term_image_url: "", definition_image_url: "" }]);
-  const [notes, setNotes] = useState("");
   const [mode, setMode] = useState(
     params.get("ai") === "1" ? "ai" : params.get("import") === "1" ? "import" : "manual"
   );
   const [count, setCount] = useState(12);
-  const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [isTwoLanguages, setIsTwoLanguages] = useState(false);
@@ -40,7 +42,14 @@ export default function CreateDeck() {
   const [targetLang, setTargetLang] = useState("");
   const [selectedFolder, setSelectedFolder] = useState("");
   const [folders, setFolders] = useState([]);
+  const [ownerId, setOwnerId] = useState("");
+  const [admins, setAdmins] = useState([]);
   const activeInputRef = React.useRef(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState(null);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const draftDataRef = React.useRef(null);
+  const skipNextSaveRef = React.useRef(false);
 
   const suggestions = useMemo(
     () => suggestTags(cards, title, description),
@@ -65,13 +74,149 @@ export default function CreateDeck() {
   useEffect(() => {
     if (user?.is_teacher) {
       base44.entities.Classroom.list("-created_date", 100)
-        .then((list) => setClassrooms(list.filter((c) => c.created_by_id === user.id)))
+        .then((list) => setClassrooms(list.filter((c) => c.created_by_id === user.id && (c.type || "class") !== "group")))
         .catch(() => {});
     }
     base44.entities.Folder.list("-created_date", 100)
       .then((list) => setFolders(list))
       .catch(() => {});
   }, [user?.id]);
+
+  // Admins can create a set directly on another admin's account.
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    base44.entities.User.list("-created_date", 500)
+      .then((list) => {
+        const seen = new Set([user.id]);
+        const options = list
+          .filter((u) => u.role === "admin" && !seen.has(u.id) && seen.add(u.id))
+          .map((u) => ({ id: u.id, email: u.email || "", label: u.full_name || u.email || u.id }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+        setAdmins(options);
+      })
+      .catch(() => {});
+  }, [user?.id, user?.role]);
+
+  // Pick up whatever this user was last typing here, so an accidental click
+  // away never loses their work.
+  useEffect(() => {
+    if (!user?.id) return;
+    const draft = readDraft(user.id, classroomId);
+    if (draft?.data) {
+      const d = draft.data;
+      if (typeof d.title === "string") setTitle(d.title);
+      if (typeof d.description === "string") setDescription(d.description);
+      if (typeof d.tags === "string") setTags(d.tags);
+      if (typeof d.isPublic === "boolean") setIsPublic(d.isPublic);
+      if (typeof d.isTwoLanguages === "boolean") setIsTwoLanguages(d.isTwoLanguages);
+      if (typeof d.sourceLang === "string") setSourceLang(d.sourceLang);
+      if (typeof d.targetLang === "string") setTargetLang(d.targetLang);
+      if (typeof d.selectedFolder === "string") setSelectedFolder(d.selectedFolder);
+      if (typeof d.selectedClassroom === "string") setSelectedClassroom(d.selectedClassroom);
+      if (typeof d.ownerId === "string") setOwnerId(d.ownerId);
+      if (typeof d.mode === "string") setMode(d.mode);
+      if (typeof d.count === "number") setCount(d.count);
+      if (Array.isArray(d.cards) && d.cards.length) {
+        setCards(
+          d.cards.map((c) => ({
+            front: c?.front || "",
+            back: c?.back || "",
+            orientation: c?.orientation || "normal",
+            term_image_url: c?.term_image_url || "",
+            definition_image_url: c?.definition_image_url || "",
+          }))
+        );
+      }
+      setDraftSavedAt(draft.saved_at || null);
+      setDraftRestored(true);
+      // Don't immediately overwrite the restored draft's original save time.
+      skipNextSaveRef.current = true;
+    }
+    setDraftReady(true);
+  }, [user?.id, classroomId]);
+
+  // Autosave a moment after typing stops. The latest values also sit in a ref
+  // so leaving the page flushes anything the timer hasn't written yet.
+  useEffect(() => {
+    if (!draftReady || !user?.id) return;
+    const data = {
+      title,
+      description,
+      tags,
+      isPublic,
+      isTwoLanguages,
+      sourceLang,
+      targetLang,
+      selectedFolder,
+      selectedClassroom,
+      ownerId,
+      mode,
+      count,
+      cards,
+    };
+    draftDataRef.current = data;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!draftHasContent(data)) {
+        clearDraft(user.id, classroomId);
+        setDraftSavedAt(null);
+        return;
+      }
+      writeDraft(user.id, classroomId, data);
+      setDraftSavedAt(new Date().toISOString());
+      setDraftRestored(false);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    draftReady,
+    user?.id,
+    classroomId,
+    title,
+    description,
+    tags,
+    isPublic,
+    isTwoLanguages,
+    sourceLang,
+    targetLang,
+    selectedFolder,
+    selectedClassroom,
+    ownerId,
+    mode,
+    count,
+    cards,
+  ]);
+
+  // Clicking off the page before the timer fires still keeps the draft.
+  useEffect(() => {
+    return () => {
+      const data = draftDataRef.current;
+      if (data && user?.id && draftHasContent(data)) writeDraft(user.id, classroomId, data);
+    };
+  }, [user?.id, classroomId]);
+
+  const discardDraft = () => {
+    if (user?.id) clearDraft(user.id, classroomId);
+    draftDataRef.current = null;
+    setTitle("");
+    setDescription("");
+    setTags("");
+    setIsPublic(false);
+    setIsTwoLanguages(false);
+    setSourceLang("");
+    setTargetLang("");
+    setSelectedFolder("");
+    setSelectedClassroom(classroomId);
+    setOwnerId("");
+    setMode("manual");
+    setCount(12);
+    setCards([{ front: "", back: "", orientation: "normal", term_image_url: "", definition_image_url: "" }]);
+    setError("");
+    setDraftSavedAt(null);
+    setDraftRestored(false);
+  };
 
   const handleImport = (result) => {
     if (result.title) setTitle(result.title);
@@ -92,27 +237,24 @@ export default function CreateDeck() {
     toast({ description: "Sides swapped — tap again to reverse" });
   };
 
-  const generate = async () => {
-    setError("");
-    setGenerating(true);
-    try {
-      const res = await base44.functions.invoke("generateCards", {
-        notes,
-        title,
-        count,
-      });
-      const generated = res.data?.cards || [];
-      if (!generated.length) {
-        setError("Couldn't generate cards from those notes. Try adding more detail.");
-      } else {
-        setCards(generated.map((c) => ({ front: c.front, back: c.back })));
-        setMode("manual");
-      }
-    } catch (e) {
-      setError(e.response?.data?.error || "Generation failed. Please try again.");
-    } finally {
-      setGenerating(false);
+  // Cards scanned from a photo or a notes file land in the editor below, where
+  // they can be checked and edited before the set is saved.
+  const handleScannedCards = ({ cards: scanned }) => {
+    const list = (scanned || []).filter((c) => c?.front && c?.back);
+    if (!list.length) {
+      setError("Couldn't find any cards in that. Try a clearer photo or a different file.");
+      return;
     }
+    setCards(
+      list.map((c) => ({
+        front: c.front,
+        back: c.back,
+        orientation: "normal",
+        term_image_url: "",
+        definition_image_url: "",
+      }))
+    );
+    setMode("manual");
   };
 
   const save = async () => {
@@ -140,6 +282,7 @@ export default function CreateDeck() {
         classroomMembers = memberships.map((m) => m.user_id).filter(Boolean);
       }
       const wantsPublic = !selectedClassroom && isPublic;
+      const owner = admins.find((a) => a.id === ownerId);
       // Always create the deck private first. A set that is meant to be public
       // has to pass the content scan before anyone else can read it, so it is
       // created locked down, scanned, then published only if it comes back clean.
@@ -159,6 +302,8 @@ export default function CreateDeck() {
         source_lang: sourceLang || undefined,
         target_lang: targetLang || undefined,
         folder_id: selectedFolder || undefined,
+        owner_user_id: owner?.id,
+        owner_email: owner?.email,
       });
       await base44.entities.Card.bulkCreate(
         valid.map((c, i) => ({
@@ -179,7 +324,7 @@ export default function CreateDeck() {
       // is lost) and the reason is shown.
       if (wantsPublic) {
         try {
-          const res = await base44.functions.invoke("moderateDeck", { deck_id: deck.id });
+          const res = await base44.functions.invoke("moderateDeck", { deck_id: deck.id, visibility: "public" });
           const v = res?.data || {};
           if (v.flagged) {
             toast({
@@ -200,6 +345,9 @@ export default function CreateDeck() {
         }
       }
 
+      // The set is saved, so the draft is no longer needed.
+      if (user?.id) clearDraft(user.id, classroomId);
+      draftDataRef.current = null;
       navigate(`/deck/${deck.id}`);
     } catch (e) {
       setError(e.response?.data?.error || "Couldn't save your deck.");
@@ -215,6 +363,10 @@ export default function CreateDeck() {
           ← Back
         </Link>
         <h1 className="font-display text-5xl text-foreground mt-6 tracking-tight">New deck</h1>
+
+        {draftSavedAt && (
+          <DraftNotice savedAt={draftSavedAt} restored={draftRestored} onDiscard={discardDraft} />
+        )}
 
         {/* Mode switch */}
         <div className="flex gap-2 mt-8">
@@ -284,21 +436,32 @@ export default function CreateDeck() {
             </div>
             <div>
               <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Privacy</label>
-              <button
-                onClick={() => setIsPublic((p) => !p)}
-                className="w-full mt-1 px-4 py-3 bg-card border border-border font-mono text-xs uppercase tracking-widest flex items-center justify-between hover:border-primary transition-colors"
-              >
-                <span className={isPublic ? "text-primary" : "text-muted-foreground"}>
-                  {isPublic ? "Public" : "Private"}
-                </span>
-                <span className={`w-10 h-5 rounded-full relative transition-colors ${isPublic ? "bg-primary" : "bg-border"}`}>
-                  <span
-                    className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                      isPublic ? "left-5" : "left-0.5"
-                    }`}
-                  />
-                </span>
-              </button>
+              {selectedClassroom ? (
+                <p className="w-full mt-1 px-4 py-3 bg-muted border border-border font-body text-xs text-muted-foreground leading-relaxed">
+                  {CLASS_DECK_PRIVATE_NOTE}
+                </p>
+              ) : (
+                <button
+                  onClick={() => setIsPublic((p) => !p)}
+                  className="w-full mt-1 px-4 py-3 bg-card border border-border font-mono text-xs uppercase tracking-widest flex items-center justify-between hover:border-primary transition-colors"
+                >
+                  <span className={isPublic ? "text-primary" : "text-muted-foreground"}>
+                    {isPublic ? "Public" : "Private"}
+                  </span>
+                  <span className={`w-10 h-5 rounded-full relative transition-colors ${isPublic ? "bg-primary" : "bg-border"}`}>
+                    <span
+                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
+                        isPublic ? "left-5" : "left-0.5"
+                      }`}
+                    />
+                  </span>
+                </button>
+              )}
+              {!selectedClassroom && (
+                <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+                  Public sets are shareable by link. Listing in Discover is a separate step on the set's page.
+                </p>
+              )}
             </div>
           </div>
           {classrooms.length > 0 && (
@@ -365,39 +528,12 @@ export default function CreateDeck() {
 
         {/* AI mode */}
         {mode === "ai" ? (
-          <div className="mt-8 p-6 border border-slate-200 bg-card rounded-md">
-            <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Paste your study notes
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={8}
-              placeholder="Paste notes, a chapter summary, or any study material…"
-              className="w-full mt-2 px-4 py-3 bg-background border border-border font-body text-sm focus:outline-none focus:border-primary resize-none"
-            />
-            <div className="flex items-center justify-between mt-4">
-              <label className="font-mono text-xs text-muted-foreground">
-                Cards: <span className="text-foreground">{count}</span>
-                <input
-                  type="range"
-                  min={4}
-                  max={30}
-                  value={count}
-                  onChange={(e) => setCount(Number(e.target.value))}
-                  className="ml-3 accent-primary"
-                />
-              </label>
-              <button
-                onClick={generate}
-                disabled={generating || notes.length < 10}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest disabled:opacity-40 hover:opacity-90 transition-opacity"
-              >
-                {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {generating ? "Generating…" : "Generate cards"}
-              </button>
-            </div>
-          </div>
+          <AiScanPanel
+            onParsed={handleScannedCards}
+            onError={setError}
+            count={count}
+            onCountChange={setCount}
+          />
         ) : mode === "import" ? (
           <div className="mt-8">
             <ImportPanel onParsed={handleImport} onError={setError} />
@@ -482,6 +618,25 @@ export default function CreateDeck() {
             >
               <Plus className="w-4 h-4 inline mr-1.5" /> Add card
             </button>
+          </div>
+        )}
+
+        {user?.role === "admin" && (
+          <div className="mt-8">
+            <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Owner</label>
+            <select
+              value={ownerId}
+              onChange={(e) => setOwnerId(e.target.value)}
+              className="w-full mt-1 px-4 py-3 bg-card border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md"
+            >
+              <option value="">Me (this account)</option>
+              {admins.map((a) => (
+                <option key={a.id} value={a.id}>{a.label}</option>
+              ))}
+            </select>
+            <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+              Create this set on another admin's account.
+            </p>
           </div>
         )}
 

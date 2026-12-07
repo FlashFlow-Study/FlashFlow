@@ -10,6 +10,9 @@ import { useAuth } from "@/lib/AuthContext";
 import AssignmentCard from "@/components/AssignmentCard";
 import { syncDeckCardsVisibility } from "@/lib/syncCardVisibility";
 import { deckVisibility } from "@/lib/deckVisibility";
+import { useStudentNames } from "@/hooks/useStudentNames";
+import { loadAll } from "@/lib/query";
+import LoadError from "@/components/LoadError";
 
 export default function ClassroomDetail() {
   const { id } = useParams();
@@ -20,6 +23,11 @@ export default function ClassroomDetail() {
   const [assignments, setAssignments] = useState([]);
   const [completions, setCompletions] = useState([]);
   const [loading, setLoading] = useState(true);
+  // loadError: the classroom itself failed to load (≠ "not found").
+  // failed: a section's list failed, so its empty state must not be shown.
+  const [loadError, setLoadError] = useState(false);
+  const [failed, setFailed] = useState({});
+  const [reloadKey, setReloadKey] = useState(0);
   const [copied, setCopied] = useState(false);
   const [newEmails, setNewEmails] = useState("");
   const [adding, setAdding] = useState(false);
@@ -27,29 +35,57 @@ export default function ClassroomDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
+  const { nameFor } = useStudentNames(members);
 
   const isTeacher = classroom?.created_by_id === user?.id;
 
   const loadAssignments = async () => {
-    const [a, comp] = await Promise.all([
-      base44.entities.Assignment.filter({ classroom_id: id }, "-created_date", 100).catch(() => []),
-      base44.entities.AssignmentCompletion.filter({ classroom_id: id }).catch(() => []),
-    ]);
-    setAssignments(a);
-    setCompletions(comp);
+    try {
+      const [a, comp] = await Promise.all([
+        loadAll(() => base44.entities.Assignment.filter({ classroom_id: id }, "-created_date", 100)),
+        loadAll(() => base44.entities.AssignmentCompletion.filter({ classroom_id: id })),
+      ]);
+      setAssignments(a);
+      setCompletions(comp);
+    } catch {
+      setFailed((prev) => ({ ...prev, assignments: true }));
+    }
   };
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      setLoading(true);
+      setLoadError(false);
+      setFailed({});
       try {
-        const c = await base44.entities.Classroom.get(id);
+        let c;
+        try {
+          c = await loadAll(() => base44.entities.Classroom.get(id));
+        } catch (e) {
+          if (cancelled) return;
+          // A missing classroom is a genuine "not found"; anything else is a
+          // failed load, which must offer a retry rather than claim not-found.
+          if (e.status === 404) setClassroom(false);
+          else setLoadError(true);
+          return;
+        }
+        if (cancelled) return;
         setClassroom(c);
+        const failedNow = {};
+        const soft = (fn, flag) =>
+          loadAll(fn).catch(() => {
+            failedNow[flag] = true;
+            return [];
+          });
         const [m, d] = await Promise.all([
-          base44.entities.ClassroomMembership.filter({ classroom_id: id }),
-          base44.entities.Deck.filter({ classroom_id: id }, "-created_date", 100),
+          soft(() => base44.entities.ClassroomMembership.filter({ classroom_id: id }), "members"),
+          soft(() => base44.entities.Deck.filter({ classroom_id: id }, "-created_date", 100), "decks"),
         ]);
+        if (cancelled) return;
         setMembers(m);
         setDecks(d);
+        setFailed(failedNow);
         // Teacher-side sync: keep each deck's classroom_members aligned with
         // the current joined members, so students who joined after a deck was
         // created can read it (students can't update decks themselves).
@@ -67,18 +103,21 @@ export default function ClassroomDetail() {
             // Keep each deck's cards' denormalized classroom members in sync.
             updates.forEach((u) => {
               const dd = d.find((x) => x.id === u.id);
-              syncDeckCardsVisibility(u.id, deckVisibility(dd), joinedIds).catch(() => {});
+              syncDeckCardsVisibility(u.id, deckVisibility(dd), joinedIds, dd?.classroom_id || id).catch(() => {});
             });
           }
         }
         await loadAssignments();
       } catch {
-        setClassroom(false);
+        if (!cancelled) setLoadError(true);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [id]);
+    return () => { cancelled = true; };
+  }, [id, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   const copyCode = () => {
     navigator.clipboard.writeText(classroom.join_code);
@@ -174,7 +213,7 @@ export default function ClassroomDetail() {
           // Keep cards' denormalized classroom members in sync after removal.
           updatedDecks.forEach((u) => {
             const dd = decks.find((x) => x.id === u.id);
-            syncDeckCardsVisibility(u.id, deckVisibility(dd), u.classroom_members).catch(() => {});
+            syncDeckCardsVisibility(u.id, deckVisibility(dd), u.classroom_members, dd?.classroom_id || id).catch(() => {});
           });
         }
         // Remove the user from assignments' denormalized classroom_members too.
@@ -208,6 +247,15 @@ export default function ClassroomDetail() {
         Loading…
       </div>
     );
+  if (loadError)
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4">
+        <LoadError message="Couldn't load this classroom." onRetry={reload} className="w-full max-w-md" />
+        <Link to="/classrooms" className="font-mono text-xs uppercase tracking-widest text-primary">
+          ← Back to classrooms
+        </Link>
+      </div>
+    );
   if (classroom === false)
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4">
@@ -233,6 +281,7 @@ export default function ClassroomDetail() {
           {classroom.description && (
             <p className="mt-2 font-body text-sm text-muted-foreground max-w-lg">{classroom.description}</p>
           )}
+          {!failed.members && !failed.decks && (
           <div className="mt-3 flex items-center gap-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
               <Users className="w-3.5 h-3.5" />
@@ -243,6 +292,7 @@ export default function ClassroomDetail() {
               {decks.length} {decks.length === 1 ? "deck" : "decks"}
             </span>
           </div>
+          )}
         </div>
         {isTeacher && (
           <div className="flex items-center gap-3 p-4 border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 rounded-md">
@@ -270,7 +320,9 @@ export default function ClassroomDetail() {
             </Link>
           )}
         </div>
-        {decks.length === 0 ? (
+        {failed.decks ? (
+          <LoadError message="Couldn't load this class's decks." onRetry={reload} />
+        ) : decks.length === 0 ? (
           <div className="p-8 border border-dashed border-slate-200 rounded-md text-center">
             <Layers className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
             <p className="font-body text-sm text-muted-foreground">
@@ -314,7 +366,9 @@ export default function ClassroomDetail() {
             </Link>
           )}
         </div>
-        {assignments.length === 0 ? (
+        {failed.assignments ? (
+          <LoadError message="Couldn't load the assignments." onRetry={reload} />
+        ) : assignments.length === 0 ? (
           <div className="p-8 border border-dashed border-slate-200 rounded-md text-center">
             <ClipboardList className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
             <p className="font-body text-sm text-muted-foreground">
@@ -380,6 +434,9 @@ export default function ClassroomDetail() {
           </div>
 
           {/* Member list */}
+          {failed.members ? (
+            <LoadError message="Couldn't load the student list." onRetry={reload} className="mt-4" />
+          ) : (
           <div className="mt-4 divide-y divide-border border border-border rounded-md">
             {members.length === 0 ? (
               <p className="p-6 text-center font-body text-sm text-muted-foreground">No students invited yet.</p>
@@ -391,7 +448,7 @@ export default function ClassroomDetail() {
                       <UserIcon className="w-4 h-4 text-muted-foreground" />
                     </span>
                     <div className="min-w-0">
-                      <p className="font-body text-sm text-foreground truncate">{m.student_email}</p>
+                      <p className="font-body text-sm text-foreground truncate">{nameFor(m)}</p>
                       <span
                         className={`font-mono text-[10px] uppercase tracking-widest ${
                           m.status === "joined" ? "text-positive" : "text-muted-foreground"
@@ -411,6 +468,7 @@ export default function ClassroomDetail() {
               ))
             )}
           </div>
+          )}
         </section>
       )}
 

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Play, Trash2, CheckCircle2, Layers, BookOpen, Calendar, Clock, Circle } from "lucide-react";
 import { modeLabel, goalLabel, progressText, isCompleted } from "@/lib/assignments";
+import { useStudentNames } from "@/hooks/useStudentNames";
 
 function dueStatus(due) {
   if (!due) return null;
@@ -35,6 +36,8 @@ export default function AssignmentCard({
   assignmentCompletions.forEach((c) => {
     if (c.student_email) completionByEmail[c.student_email.toLowerCase()] = c;
   });
+
+  const { nameFor } = useStudentNames(students);
 
   const start = () =>
     navigate(
@@ -117,7 +120,7 @@ export default function AssignmentCard({
               const status = c?.status === "completed" ? "done" : c ? "progress" : "todo";
               return (
                 <li key={s.id || s.student_email} className="flex items-center justify-between gap-3">
-                  <span className="font-body text-sm text-foreground truncate">{s.student_email}</span>
+                  <span className="font-body text-sm text-foreground truncate">{nameFor(s)}</span>
                   {status === "done" ? (
                     <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-widest text-positive">
                       <CheckCircle2 className="w-3 h-3" /> Done

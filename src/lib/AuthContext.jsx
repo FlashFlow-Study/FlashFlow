@@ -1,9 +1,13 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
 import { appParams } from '@/lib/app-params';
 import { generateFingerprint } from '@/lib/fingerprint';
 
 const AuthContext = createContext();
+
+// Session flag holding the id of an account already turned away as a duplicate,
+// so a repeated bounce goes to a plain login page instead of looping.
+const DUPLICATE_FLAG = 'flashflow_duplicate_account';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -14,6 +18,7 @@ export const AuthProvider = ({ children }) => {
   const [authChecked, setAuthChecked] = useState(false);
   const [ban, setBan] = useState(null);
   const [appPublicSettings, setAppPublicSettings] = useState(null); // Contains only { id, public_settings }
+  const duplicateCheckRef = useRef(false);
 
   useEffect(() => {
     checkAppState();
@@ -104,6 +109,37 @@ export const AuthProvider = ({ children }) => {
       // Now check if the user is authenticated
       setIsLoadingAuth(true);
       const currentUser = await base44.auth.me();
+
+      // Duplicate-account guard: Base44 runs the Google flow outside the app, so
+      // the same email can end up with a second account. Turn it away before the
+      // signed-in app renders and send them back to their original method.
+      if (!duplicateCheckRef.current) {
+        duplicateCheckRef.current = true;
+        let duplicate = null;
+        try {
+          const res = await base44.functions.invoke('detectDuplicateAccount', {});
+          duplicate = res?.data || null;
+        } catch {
+          /* a failed check must never keep someone out of their account */
+        }
+        if (duplicate?.duplicate && !duplicate.is_original) {
+          let alreadyBounced = false;
+          try {
+            alreadyBounced = sessionStorage.getItem(DUPLICATE_FLAG) === currentUser.id;
+            sessionStorage.setItem(DUPLICATE_FLAG, currentUser.id);
+          } catch {
+            /* storage unavailable — the guard still applies */
+          }
+          setUser(null);
+          setIsAuthenticated(false);
+          setAuthChecked(true);
+          base44.auth.logout(
+            window.location.origin + (alreadyBounced ? '/login' : '/login?reason=duplicate_account')
+          );
+          return;
+        }
+      }
+
       setUser(currentUser);
       setIsAuthenticated(true);
       setAuthChecked(true);

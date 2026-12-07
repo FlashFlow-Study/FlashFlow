@@ -73,7 +73,10 @@ export default async function(req: Request): Promise<Response> {
       await base44.asServiceRole.entities.Deck.bulkUpdate(
         decks.map(d => ({
           id: d.id,
-          classroom_members: Array.from(new Set([...(d.classroom_members || []), user.id]))
+          classroom_members: Array.from(new Set([...(d.classroom_members || []), user.id])),
+          // A class set is always private, whatever the record says.
+          is_public: false,
+          visibility: 'private'
         }))
       );
       for (const d of decks) {
@@ -84,7 +87,7 @@ export default async function(req: Request): Promise<Response> {
             cards.map(c => ({
               id: c.id,
               deck_classroom_members: newMembers,
-              deck_is_public: !!d.is_public
+              deck_is_public: false
             }))
           );
         }

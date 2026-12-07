@@ -1,11 +1,23 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import {
   Loader2, ShieldCheck, BadgeCheck, User as UserIcon, Check, X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useSeo } from "@/lib/useSeo";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import VerificationRequestItem from "@/components/admin/VerificationRequestItem";
+import SchoolDomainRequests from "@/components/admin/SchoolDomainRequests";
+import Forbidden from "@/pages/Forbidden";
 
 export default function AdminVerify() {
   const { user } = useAuth();
@@ -15,7 +27,12 @@ export default function AdminVerify() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [toggling, setToggling] = useState(null);
+  const [confirm, setConfirm] = useState(null);
+  const [actionError, setActionError] = useState("");
   const [search, setSearch] = useState("");
+  const [requests, setRequests] = useState([]);
+  const [notes, setNotes] = useState({});
+  const [busyReq, setBusyReq] = useState(null);
 
   useSeo(
     "Verify Users — Admin | FlashFlow",
@@ -88,6 +105,11 @@ export default function AdminVerify() {
       if (badgeCreate.length) await base44.entities.CreatorBadge.bulkCreate(badgeCreate).catch(() => {});
       if (badgeUpdate.length) await base44.entities.CreatorBadge.bulkUpdate(badgeUpdate).catch(() => {});
 
+      const reqPage = await base44.entities.VerificationRequest
+        .filter({ status: "pending" }, { sort: "-created_date", limit: 100 })
+        .catch(() => ({ items: [] }));
+      setRequests(reqPage.items || []);
+
       setUsers(allUsers);
       setRecords(map);
     } catch {
@@ -106,44 +128,115 @@ export default function AdminVerify() {
     load();
   }, [isAdmin]);
 
-  const toggleVerify = async (u) => {
-    if (u.role === "admin") return;
+  // Verifying first asks the server which checklist items fail, so the
+  // confirmation dialog can name them and call the change what it is: an
+  // override. The checklist never blocks an admin.
+  const askToggle = async (u) => {
+    if (u.role === "admin" || u.id === user?.id) return;
     const r = records[u.id];
     if (!r) return;
+    setActionError("");
+    const next = r.is_verified !== true;
+    if (!next) {
+      setConfirm({ user: u, next, failing: [] });
+      return;
+    }
     setToggling(u.id);
     try {
-      const next = !r.is_verified;
-      await base44.entities.Verification.update(r.id, { is_verified: next });
-      // Mirror the change to the public CreatorBadge.
-      try {
-        const badges = await base44.entities.CreatorBadge.filter({ user_id: u.id });
-        if (badges.length) {
-          await base44.entities.CreatorBadge.update(badges[0].id, { is_verified: next });
-        } else {
-          await base44.entities.CreatorBadge.create({ user_id: u.id, is_verified: next, is_admin: false });
-        }
-      } catch { /* ignore */ }
-      setRecords((prev) => ({ ...prev, [u.id]: { ...r, is_verified: next } }));
-    } catch {
-      /* ignore */
+      const res = await base44.functions.invoke("setVerification", {
+        user_id: u.id,
+        verified: true,
+        dry_run: true,
+      });
+      setConfirm({ user: u, next, failing: res.data?.failing || [] });
+    } catch (e) {
+      setActionError(e?.response?.data?.error || "Couldn't check this account.");
     } finally {
       setToggling(null);
     }
   };
 
-  if (!isAdmin)
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <ShieldCheck className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <p className="font-display text-2xl text-foreground">Admins only</p>
-        <p className="mt-2 font-body text-sm text-muted-foreground">
-          You don't have access to this page.
-        </p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary">
-          ← Back home
-        </Link>
-      </div>
-    );
+  // The write goes through a backend function that re-reads the stored record
+  // and records who made the change, when, and whether it overrode the
+  // checklist. A failing checklist never blocks an admin.
+  const applyToggle = async () => {
+    if (!confirm) return;
+    const { user: u, next, failing } = confirm;
+    setToggling(u.id);
+    setActionError("");
+    try {
+      const res = await base44.functions.invoke("setVerification", {
+        user_id: u.id,
+        verified: next,
+        override: (failing?.length || 0) > 0,
+      });
+      const isVerified = res.data?.is_verified === next;
+      setRecords((prev) => ({ ...prev, [u.id]: { ...(prev[u.id] || {}), is_verified: isVerified } }));
+      setConfirm(null);
+    } catch (e) {
+      setActionError(e?.response?.data?.error || "Couldn't change verification for this account.");
+      setConfirm(null);
+    } finally {
+      setToggling(null);
+    }
+  };
+
+  const confirmName =
+    confirm?.user?.display_name ||
+    confirm?.user?.full_name ||
+    confirm?.user?.email ||
+    "this account";
+
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  const approveRequest = async (req) => {
+    setBusyReq(req.id);
+    setActionError("");
+    try {
+      // Same path as the users list. A failing item asks for an explicit
+      // override, which the admin's Approve click already is.
+      try {
+        await base44.functions.invoke("setVerification", { user_id: req.user_id, verified: true });
+      } catch (e) {
+        if (!e?.response?.data?.requires_override) throw e;
+        await base44.functions.invoke("setVerification", {
+          user_id: req.user_id,
+          verified: true,
+          override: true,
+        });
+      }
+      await base44.entities.VerificationRequest.update(req.id, {
+        status: "approved",
+        reviewed_date: today(),
+        reviewed_by: user?.id || "",
+      });
+      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+      setRecords((prev) => ({ ...prev, [req.user_id]: { ...(prev[req.user_id] || {}), is_verified: true } }));
+    } catch (e) {
+      setActionError(e?.response?.data?.error || "Couldn't approve this request.");
+    } finally {
+      setBusyReq(null);
+    }
+  };
+
+  const rejectRequest = async (req) => {
+    setBusyReq(req.id);
+    try {
+      await base44.entities.VerificationRequest.update(req.id, {
+        status: "rejected",
+        admin_note: notes[req.id] || "",
+        reviewed_date: today(),
+        reviewed_by: user?.id || "",
+      });
+      setRequests((prev) => prev.filter((r) => r.id !== req.id));
+    } catch {
+      /* ignore */
+    } finally {
+      setBusyReq(null);
+    }
+  };
+
+  if (!isAdmin) return <Forbidden />;
 
   const filtered = users.filter((u) => {
     if (!search) return true;
@@ -158,10 +251,38 @@ export default function AdminVerify() {
     <div className="max-w-3xl mx-auto px-4 md:px-8 py-8 md:py-12">
       <h1 className="font-display text-4xl font-bold text-foreground tracking-tight">Verify users</h1>
       <p className="mt-2 font-body text-sm text-muted-foreground max-w-lg">
-        Grant the verified badge to community members. Admins are verified automatically.
+        Grant the verified badge to community members. Admins are verified automatically. An account
+        with failing checks can still be verified by confirming an override.
       </p>
 
-      <div className="mt-6 max-w-md">
+      <SchoolDomainRequests />
+
+      <section className="mt-8">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-2xl text-foreground">Verification requests</h2>
+          <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            {requests.length} pending
+          </span>
+        </div>
+        <div className="mt-4 divide-y divide-border border border-border rounded-md">
+          {requests.map((req) => (
+            <VerificationRequestItem
+              key={req.id}
+              request={req}
+              note={notes[req.id] || ""}
+              onNoteChange={(val) => setNotes((prev) => ({ ...prev, [req.id]: val }))}
+              onApprove={() => approveRequest(req)}
+              onReject={() => rejectRequest(req)}
+              busy={busyReq === req.id}
+            />
+          ))}
+          {!requests.length && (
+            <p className="p-6 text-center font-body text-sm text-muted-foreground">No pending requests.</p>
+          )}
+        </div>
+      </section>
+
+      <div className="mt-8 max-w-md">
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -204,8 +325,9 @@ export default function AdminVerify() {
                     <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Unverified</span>
                   )}
                   <button
-                    onClick={() => toggleVerify(u)}
-                    disabled={admin || toggling === u.id}
+                    onClick={() => askToggle(u)}
+                    disabled={admin || u.id === user?.id || toggling === u.id}
+                    title={u.id === user?.id ? "You can't change your own verification status" : undefined}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-mono text-[10px] uppercase tracking-widest rounded-md transition-colors disabled:opacity-40 ${
                       verified
                         ? "border border-border hover:border-destructive hover:text-destructive"
@@ -230,6 +352,69 @@ export default function AdminVerify() {
           )}
         </div>
       )}
+
+      {actionError && (
+        <p className="mt-4 font-body text-sm text-destructive border border-destructive/30 bg-destructive/5 p-3 rounded-md">
+          {actionError}
+        </p>
+      )}
+
+      <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+        <AlertDialogContent className="max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {!confirm?.next
+                ? "Revoke verification?"
+                : confirm?.failing?.length
+                  ? "Override and verify this account?"
+                  : "Verify this account?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.next
+                ? `Grant the verified badge to ${confirmName}.`
+                : `Remove the verified badge from ${confirmName}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {confirm?.next && confirm?.failing?.length > 0 && (
+            <div className="border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/20 rounded-md p-3">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-amber-700 dark:text-amber-400">
+                Override — {confirm.failing.length} failing{" "}
+                {confirm.failing.length === 1 ? "check" : "checks"}
+              </p>
+              <ul className="mt-2 space-y-2">
+                {confirm.failing.map((f) => (
+                  <li key={f.key} className="font-body text-xs text-foreground">
+                    <span className="text-destructive mr-1.5">✕</span>
+                    {f.label}
+                    {f.detail && (
+                      <span className="block pl-5 text-muted-foreground">{f.detail}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 font-body text-xs text-muted-foreground">
+                Verifying anyway is an override. It's recorded with your name, the time, and
+                the checks that failed.
+              </p>
+            </div>
+          )}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={applyToggle}
+              className={confirm?.next ? "" : "bg-destructive text-destructive-foreground hover:opacity-90"}
+            >
+              {!confirm?.next
+                ? "Revoke"
+                : confirm?.failing?.length
+                  ? "Override and verify"
+                  : "Verify"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -5,6 +5,8 @@ export default function StudySetup({
   modeLabel,
   deckTitle,
   cardCount,
+  smart,
+  dueCount,
   randomize,
   setRandomize,
   varyDirection,
@@ -26,6 +28,13 @@ export default function StudySetup({
         {cardCount} {cardCount === 1 ? "card" : "cards"} in this set.
       </p>
 
+      {smart && (
+        <p className="mt-6 font-body text-sm text-muted-foreground">
+          {dueCount} {dueCount === 1 ? "card is" : "cards are"} due today. Oldest first, no shuffling.
+        </p>
+      )}
+
+      {!smart && (
       <div className="mt-8 space-y-3 text-left">
         <Toggle
           icon={Shuffle}
@@ -42,6 +51,7 @@ export default function StudySetup({
           onChange={setVaryDirection}
         />
       </div>
+      )}
 
       {showCount && (
         <div className="mt-6">

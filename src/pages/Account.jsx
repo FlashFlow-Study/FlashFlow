@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { LogOut, KeyRound, Trash2, Loader2, Check } from "lucide-react";
+import { LogOut, KeyRound, Trash2, Loader2, Check, BadgeCheck, ShieldCheck, FolderOpen } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import StatCard from "@/components/StatCard";
 import UserBadges from "@/components/UserBadges";
+import { deckOwnerId } from "@/lib/deckOwnership";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,11 +31,16 @@ export default function Account() {
   const [error, setError] = useState("");
   const [togglingTeacher, setTogglingTeacher] = useState(false);
   const [ownBadge, setOwnBadge] = useState(null);
+  const [verifyRequest, setVerifyRequest] = useState(null);
 
   useEffect(() => {
     if (!user?.id) return;
     base44.entities.CreatorBadge.filter({ user_id: user.id })
       .then((recs) => setOwnBadge(recs[0] || null))
+      .catch(() => {});
+    base44.entities.VerificationRequest
+      .filter({ user_id: user.id }, { sort: "-created_date", limit: 1 })
+      .then((page) => setVerifyRequest(page.items?.[0] || null))
       .catch(() => {});
   }, [user?.id]);
 
@@ -46,16 +52,16 @@ export default function Account() {
           base44.entities.Deck.list("-created_date", 100),
         ]);
         setSessions(sess);
-        setDecksCreated(decks.filter((d) => d.created_by_id === user?.id).length);
+        setDecksCreated(decks.filter((d) => deckOwnerId(d) === user?.id).length);
         if (user?.id) {
           try {
             const existing = await base44.entities.Profile.filter({ user_id: user.id });
             const name = user.display_name || user.full_name || "";
             const isTeacher = !!user?.is_teacher;
             if (existing.length === 0) {
-              await base44.entities.Profile.create({ user_id: user.id, full_name: name, is_teacher: isTeacher });
-            } else if (existing[0].full_name !== name || existing[0].is_teacher !== isTeacher) {
-              await base44.entities.Profile.update(existing[0].id, { full_name: name, is_teacher: isTeacher });
+              await base44.entities.Profile.create({ user_id: user.id, full_name: name, display_name: name, is_teacher: isTeacher });
+            } else if (existing[0].full_name !== name || existing[0].display_name !== name || existing[0].is_teacher !== isTeacher) {
+              await base44.entities.Profile.update(existing[0].id, { full_name: name, display_name: name, is_teacher: isTeacher });
             }
           } catch { /* ignore */ }
         }
@@ -70,6 +76,16 @@ export default function Account() {
   const cardsStudied = sessions.reduce((s, x) => s + (x.cards_studied || 0), 0);
   const isAdminUser = user?.role === "admin" || ownBadge?.is_admin === true;
   const myBadges = { verified: isAdminUser || ownBadge?.is_verified === true, admin: isAdminUser };
+  const verifyStatus = myBadges.verified
+    ? "Verified"
+    : verifyRequest?.status === "pending"
+      ? "Pending review"
+      : "Not verified";
+  const verifyNote = myBadges.verified
+    ? "Your badge shows next to your name."
+    : verifyRequest?.status === "pending"
+      ? "Your request is waiting for an administrator."
+      : "Check the checklist and request your badge.";
 
   const saveName = async () => {
     setSavingName(true);
@@ -79,9 +95,9 @@ export default function Account() {
       try {
         const existing = await base44.entities.Profile.filter({ user_id: user.id });
         if (existing.length > 0) {
-          await base44.entities.Profile.update(existing[0].id, { full_name: name.trim() });
+          await base44.entities.Profile.update(existing[0].id, { full_name: name.trim(), display_name: name.trim() });
         } else {
-          await base44.entities.Profile.create({ user_id: user.id, full_name: name.trim(), is_teacher: !!user?.is_teacher });
+          await base44.entities.Profile.create({ user_id: user.id, full_name: name.trim(), display_name: name.trim(), is_teacher: !!user?.is_teacher });
         }
       } catch { /* ignore */ }
       await checkUserAuth();
@@ -105,7 +121,8 @@ export default function Account() {
         if (existing.length > 0) {
           await base44.entities.Profile.update(existing[0].id, { is_teacher: newTeacher });
         } else {
-          await base44.entities.Profile.create({ user_id: user.id, full_name: user.display_name || user.full_name || "", is_teacher: newTeacher });
+          const profileName = user.display_name || user.full_name || "";
+          await base44.entities.Profile.create({ user_id: user.id, full_name: profileName, display_name: profileName, is_teacher: newTeacher });
         }
       } catch { /* ignore */ }
       window.location.reload();
@@ -120,10 +137,12 @@ export default function Account() {
     setClearing(true);
     setError("");
     try {
-      const decks = await base44.entities.Deck.filter({ created_by_id: user.id });
+      const decks = await base44.entities.Deck.filter({
+        $or: [{ created_by_id: user.id }, { owner_user_id: user.id }],
+      });
       const ids = decks.map((d) => d.id);
       if (ids.length) await base44.entities.Card.deleteMany({ deck_id: { $in: ids } });
-      await base44.entities.Deck.deleteMany({ created_by_id: user.id });
+      if (ids.length) await base44.entities.Deck.deleteMany({ id: { $in: ids } });
       await base44.entities.StudySession.deleteMany({ created_by_id: user.id });
       setDecksCreated(0);
       setSessions([]);
@@ -149,7 +168,7 @@ export default function Account() {
       </div>
 
       {/* Profile */}
-      <section className="mt-8 p-6 border border-slate-200 bg-card rounded-md">
+      <section className="mt-8 p-6 border border-border bg-card rounded-md">
         <h2 className="font-display text-2xl text-foreground">Profile</h2>
         <div className="mt-5 flex items-center gap-4">
           <span className="w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-display text-2xl font-bold">
@@ -171,7 +190,7 @@ export default function Account() {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="flex-1 px-4 py-2.5 bg-background border border-slate-200 font-body text-sm focus:outline-none focus:border-primary rounded-md"
+              className="flex-1 px-4 py-2.5 bg-background border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md"
             />
             <button
               onClick={saveName}
@@ -216,9 +235,54 @@ export default function Account() {
       </section>
 
       {/* Settings */}
-      <section className="mt-6 p-6 border border-slate-200 bg-card rounded-md">
+      <section className="mt-6 p-6 border border-border bg-card rounded-md">
         <h2 className="font-display text-2xl text-foreground">Settings</h2>
-        <div className="mt-5 divide-y divide-slate-200">
+        <div className="mt-5 divide-y divide-border">
+          <div className="py-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="font-display text-base text-foreground">My decks</p>
+              <p className="font-mono text-xs text-muted-foreground">Every set you own, and their folders.</p>
+            </div>
+            <Link
+              to="/my-decks"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-border font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md shrink-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5" /> Open
+            </Link>
+          </div>
+          <div className="py-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="font-display text-base text-foreground">Creator verification</p>
+              <p className="font-mono text-xs text-muted-foreground">
+                {verifyStatus} · {verifyNote}
+              </p>
+            </div>
+            <Link
+              to="/verify"
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 font-mono text-xs uppercase tracking-widest transition-colors rounded-md ${
+                myBadges.verified
+                  ? "border border-border hover:border-primary"
+                  : "bg-primary text-primary-foreground hover:opacity-90"
+              }`}
+            >
+              <BadgeCheck className="w-3.5 h-3.5" />
+              {myBadges.verified ? "View badge" : verifyRequest?.status === "pending" ? "View request" : "Request verification"}
+            </Link>
+          </div>
+          <div className="py-4 flex items-center justify-between gap-4">
+            <div>
+              <p className="font-display text-base text-foreground">Account standing</p>
+              <p className="font-mono text-xs text-muted-foreground">
+                Moderation flags and how close you are to a suspension.
+              </p>
+            </div>
+            <Link
+              to="/standing"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-border font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" /> View
+            </Link>
+          </div>
           <div className="py-4 flex items-center justify-between gap-4">
             <div>
               <p className="font-display text-base text-foreground">Change password</p>
@@ -226,7 +290,7 @@ export default function Account() {
             </div>
             <Link
               to="/forgot-password"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-slate-200 font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-border font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md"
             >
               <KeyRound className="w-3.5 h-3.5" /> Reset
             </Link>
@@ -269,7 +333,7 @@ export default function Account() {
             </div>
             <button
               onClick={() => logout(false)}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-slate-200 font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-border font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md"
             >
               <LogOut className="w-3.5 h-3.5" /> Log out
             </button>

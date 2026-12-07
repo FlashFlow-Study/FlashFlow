@@ -14,7 +14,7 @@ export default async function(req) {
     if (game.host_user_id !== user.id) return Response.json({ error: 'Only the host can start the game' }, { status: 403 });
     if (game.status !== 'lobby') return Response.json({ error: 'Game already started' }, { status: 400 });
 
-    const players = await base44.asServiceRole.entities.LivePlayer.filter({ game_id }, undefined, 200);
+    const players = await base44.asServiceRole.entities.LivePlayer.filter({ game_id }, undefined, 250);
     if (!players.length) return Response.json({ error: 'No players have joined yet' }, { status: 400 });
 
     const cards = await base44.asServiceRole.entities.Card.filter({ deck_id: game.deck_id }, 'order', 200);

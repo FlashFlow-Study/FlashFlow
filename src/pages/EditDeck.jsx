@@ -11,13 +11,16 @@ import { DEFAULT_SOURCE_LANG, DEFAULT_TARGET_LANG, resolveDeckLanguages } from "
 import SwapSidesButton from "@/components/SwapSidesButton";
 import { syncDeckCardsVisibility } from "@/lib/syncCardVisibility";
 import { toast } from "@/components/ui/use-toast";
-import { deckVisibility } from "@/lib/deckVisibility";
+import { deckVisibility, CLASS_DECK_PRIVATE_NOTE } from "@/lib/deckVisibility";
 import VisibilityPicker from "@/components/VisibilityPicker";
 import CardImageUpload from "@/components/CardImageUpload";
+import { useAuth } from "@/lib/AuthContext";
+import { deckOwnerId, deckOwnerEmail } from "@/lib/deckOwnership";
 
 export default function EditDeck() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState("private");
@@ -33,6 +36,10 @@ export default function EditDeck() {
   const [folders, setFolders] = useState([]);
   const [originalIds, setOriginalIds] = useState([]);
   const [deckClassroomMembers, setDeckClassroomMembers] = useState([]);
+  const [deckClassroomId, setDeckClassroomId] = useState("");
+  const [ownerSelect, setOwnerSelect] = useState("");
+  const [currentOwnerLabel, setCurrentOwnerLabel] = useState("");
+  const [admins, setAdmins] = useState([]);
   const activeInputRef = React.useRef(null);
 
   const suggestions = useMemo(
@@ -58,6 +65,9 @@ export default function EditDeck() {
         setTargetLang(d.target_lang || "");
         setSelectedFolder(d.folder_id || "");
         setDeckClassroomMembers(d.classroom_members || []);
+        setDeckClassroomId(d.classroom_id || "");
+        setOwnerSelect(d.owner_user_id || "");
+        setCurrentOwnerLabel(deckOwnerEmail(d) || deckOwnerId(d) || "—");
         const [c, folderList] = await Promise.all([
           base44.entities.Card.filter({ deck_id: id }, "order", 200),
           base44.entities.Folder.list("-created_date", 100).catch(() => []),
@@ -79,6 +89,21 @@ export default function EditDeck() {
       }
     })();
   }, [id]);
+
+  // Admins can move a set between admin accounts.
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    base44.entities.User.list("-created_date", 500)
+      .then((list) => {
+        const seen = new Set();
+        const options = list
+          .filter((u) => u.role === "admin" && !seen.has(u.id) && seen.add(u.id))
+          .map((u) => ({ id: u.id, email: u.email || "", label: u.full_name || u.email || u.id }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+        setAdmins(options);
+      })
+      .catch(() => {});
+  }, [user?.id, user?.role]);
 
   const updateCard = (i, field, val) => {
     setCards((c) => c.map((card, idx) => (idx === i ? { ...card, [field]: val } : card)));
@@ -111,7 +136,9 @@ export default function EditDeck() {
       setError("Add at least one card with both a front and a back.");
       return;
     }
-    if (visibility === "public") {
+    // A class or group set is always private, whatever the form sent.
+    const effectiveVisibility = deckClassroomId ? "private" : visibility;
+    if (effectiveVisibility === "public") {
       const assignments = await base44.entities.Assignment.filter({ deck_id: id }).catch(() => []);
       if (assignments.length) {
         setError("You can't make a classroom set public. To make a set public, unassign it from a class first.");
@@ -123,13 +150,17 @@ export default function EditDeck() {
       await base44.entities.Deck.update(id, {
         title: title.trim(),
         description: description.trim(),
-        is_public: visibility === "public",
-        visibility,
+        is_public: effectiveVisibility === "public",
+        visibility: effectiveVisibility,
+        // Leaving public drops the Discover listing.
+        ...(effectiveVisibility === "public" ? {} : { discover_listed: false }),
         tags: tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
         is_two_languages: isTwoLanguages,
         source_lang: sourceLang || undefined,
         target_lang: targetLang || undefined,
         folder_id: selectedFolder || undefined,
+        owner_user_id: ownerSelect || undefined,
+        owner_email: ownerSelect ? admins.find((a) => a.id === ownerSelect)?.email : undefined,
       });
       const indexed = valid.map((c, i) => ({ ...c, front: c.front.trim(), back: c.back.trim(), order: i }));
       const toUpdate = indexed.filter((c) => c.id).map((c) => ({ id: c.id, front: c.front, back: c.back, order: c.order, orientation: c.orientation || "normal", term_image_url: c.term_image_url || undefined, definition_image_url: c.definition_image_url || undefined }));
@@ -139,19 +170,19 @@ export default function EditDeck() {
       if (removedIds.length) await base44.entities.Card.deleteMany({ id: { $in: removedIds } });
       if (toUpdate.length) await base44.entities.Card.bulkUpdate(toUpdate);
       if (toCreate.length) await base44.entities.Card.bulkCreate(toCreate);
-      await syncDeckCardsVisibility(id, visibility, deckClassroomMembers);
+      await syncDeckCardsVisibility(id, effectiveVisibility, deckClassroomMembers, deckClassroomId);
       // If the deck is being made public or unlisted, scan it for policy
       // violations (text + card photos). If flagged, pull it back to private
       // so it never sits publicly while a flag is unresolved, and surface the
       // reason. The flag itself is already recorded by the scan.
-      if (visibility === "public" || visibility === "unlisted") {
+      if (effectiveVisibility === "public" || effectiveVisibility === "unlisted") {
         try {
-          const res = await base44.functions.invoke("moderateDeck", { deck_id: id });
+          const res = await base44.functions.invoke("moderateDeck", { deck_id: id, visibility: effectiveVisibility });
           const v = res?.data || {};
           if (v.flagged) {
             await base44.entities.Deck.update(id, { visibility: "private", is_public: false });
-            await syncDeckCardsVisibility(id, "private", deckClassroomMembers);
-            setError(`This deck can't be made ${visibility}: ${v.category} content detected. ${v.reason || ""} It's been kept private.`);
+            await syncDeckCardsVisibility(id, "private", deckClassroomMembers, deckClassroomId);
+            setError(`This deck can't be made ${effectiveVisibility}: ${v.category} content detected. ${v.reason || ""} It's been kept private.`);
             if (v.suspended) setTimeout(() => window.location.reload(), 1500);
             return;
           }
@@ -159,7 +190,7 @@ export default function EditDeck() {
           // If the scan itself fails after a public save, be safe and pull the
           // deck back to private rather than leave it unscanned in public.
           await base44.entities.Deck.update(id, { visibility: "private", is_public: false });
-          await syncDeckCardsVisibility(id, "private", deckClassroomMembers);
+          await syncDeckCardsVisibility(id, "private", deckClassroomMembers, deckClassroomId);
           setError("Couldn't scan this deck for policy violations. It's been kept private — try again in a moment.");
           return;
         }
@@ -218,7 +249,13 @@ export default function EditDeck() {
           <div>
             <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Privacy</label>
             <div className="mt-1">
-              <VisibilityPicker block value={visibility} onChange={setVisibility} />
+              {deckClassroomId ? (
+                <p className="px-4 py-3 bg-muted border border-border font-body text-xs text-muted-foreground leading-relaxed rounded-md">
+                  {CLASS_DECK_PRIVATE_NOTE}
+                </p>
+              ) : (
+                <VisibilityPicker block value={visibility} onChange={setVisibility} />
+              )}
             </div>
           </div>
         </div>
@@ -341,6 +378,25 @@ export default function EditDeck() {
           <Plus className="w-4 h-4 inline mr-1.5" /> Add card
         </button>
       </div>
+
+      {user?.role === "admin" && (
+        <div className="mt-8">
+          <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Owner</label>
+          <select
+            value={ownerSelect}
+            onChange={(e) => setOwnerSelect(e.target.value)}
+            className="w-full mt-1 px-4 py-3 bg-card border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md"
+          >
+            <option value="">Creator (default)</option>
+            {admins.map((a) => (
+              <option key={a.id} value={a.id}>{a.label}</option>
+            ))}
+          </select>
+          <p className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+            Current owner: {admins.find((a) => a.id === ownerSelect)?.label || currentOwnerLabel}
+          </p>
+        </div>
+      )}
 
       {error && <p className="mt-6 font-body text-sm text-destructive">{error}</p>}
 

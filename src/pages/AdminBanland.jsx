@@ -6,6 +6,9 @@ import { useAuth } from "@/lib/AuthContext";
 import { useSeo } from "@/lib/useSeo";
 import { toast } from "@/components/ui/use-toast";
 import TerminateConfirmDialog from "@/components/admin/TerminateConfirmDialog";
+import Forbidden from "@/pages/Forbidden";
+import UserBadges from "@/components/UserBadges";
+import { useVerifications } from "@/hooks/useVerifications";
 
 export default function AdminBanland() {
   const { user } = useAuth();
@@ -19,6 +22,7 @@ export default function AdminBanland() {
   const [draftReason, setDraftReason] = useState("");
   const [terminateId, setTerminateId] = useState(null);
   const [terminating, setTerminating] = useState(false);
+  const { badges } = useVerifications(users.map((u) => u.id));
 
   useSeo("Banland — Admin | FlashFlow", "Admin panel to ban and unban FlashFlow users.");
 
@@ -125,19 +129,7 @@ export default function AdminBanland() {
     }
   };
 
-  if (!isAdmin)
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <ShieldCheck className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <p className="font-display text-2xl text-foreground">Admins only</p>
-        <p className="mt-2 font-body text-sm text-muted-foreground">
-          You don't have access to this page.
-        </p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary">
-          ← Back home
-        </Link>
-      </div>
-    );
+  if (!isAdmin) return <Forbidden />;
 
   const filtered = users.filter((u) => {
     if (!search) return true;
@@ -177,6 +169,7 @@ export default function AdminBanland() {
         <div className="mt-6 divide-y divide-border border border-border rounded-md">
           {filtered.map((u) => {
             const admin = u.role === "admin";
+            const ub = badges(u.id);
             const self = u.id === user?.id;
             const ban = bans[u.id];
             const banned = !!ban;
@@ -189,7 +182,10 @@ export default function AdminBanland() {
                       <UserIcon className="w-4 h-4 text-muted-foreground" />
                     </span>
                     <div className="min-w-0">
-                      <p className="font-body text-sm text-foreground truncate">{u.full_name || "Unnamed"}</p>
+                      <p className="font-body text-sm text-foreground truncate">
+                        {u.full_name || "Unnamed"}
+                        <UserBadges verified={ub.verified} className="ml-1" size="h-3.5 w-3.5" />
+                      </p>
                       <p className="font-mono text-xs text-muted-foreground truncate">{u.email}</p>
                     </div>
                   </div>

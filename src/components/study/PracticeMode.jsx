@@ -43,10 +43,15 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
   const [typeChecked, setTypeChecked] = useState(false);
   const [score, setScore] = useState(0);
   const [markedCorrect, setMarkedCorrect] = useState(false);
-  // Cards answered with "I don't know" are pushed to the back of the round, so
-  // the ones the learner doesn't know come up again (once per round) later on.
+  // Set when the multiple-choice step was answered wrongly, so the card still
+  // counts as missed even if the typed retry later comes out right.
+  const [mcWrong, setMcWrong] = useState(false);
+  // Cards answered with "I don't know" — or answered wrongly — are pushed to the
+  // back of the round, so they come up again (once per card) later on.
   const [queue, setQueue] = useState(() => cards);
   const requeuedRef = useRef(new Set());
+  // A card only scores once, even when it comes back around for a second pass.
+  const scoredRef = useRef(new Set());
   const activeInputRef = useRef(null);
 
   const card = queue[index];
@@ -66,7 +71,7 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
       <div className="text-center max-w-md mx-auto">
         <h2 className="font-display text-4xl text-foreground mb-2">Practice complete</h2>
         <p className="font-mono text-sm text-muted-foreground mb-6">
-          You scored {score} / {queue.length}
+          You scored {score} / {cards.length}
         </p>
         <button
           onClick={onExit}
@@ -81,10 +86,19 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
   const mcCorrect = selected === card.answer;
   const typeCorrect = isAnswerCorrect(value, card.answer, isTwoLanguages);
   const effectiveCorrect = typeCorrect || markedCorrect;
+  const missed = mcWrong || !effectiveCorrect;
+  const willComeBack = missed && !requeuedRef.current.has(card.id);
+
+  const award = () => {
+    if (scoredRef.current.has(card.id)) return;
+    scoredRef.current.add(card.id);
+    setScore((s) => s + 1);
+  };
 
   const submitChoice = () => {
     if (selected == null) return;
     setMcChecked(true);
+    setMcWrong(selected !== card.answer);
     playSound(selected === card.answer ? "question-right" : "question-wrong");
   };
 
@@ -97,7 +111,7 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
 
   const checkType = () => {
     setTypeChecked(true);
-    if (typeCorrect) setScore((s) => s + 1);
+    if (typeCorrect) award();
     playSound(typeCorrect ? "question-right" : "question-wrong");
   };
 
@@ -107,11 +121,17 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
     setValue("");
     setTypeChecked(false);
     setMarkedCorrect(false);
+    setMcWrong(false);
     setPhase("choose");
   };
 
   const next = () => {
-    if (index >= queue.length - 1) {
+    // A question answered incorrectly is pushed to the back of the round so the
+    // learner goes over it again (once per card, so the round always finishes).
+    if (willComeBack) {
+      requeuedRef.current.add(card.id);
+      setQueue((q) => [...q, card]);
+    } else if (index >= queue.length - 1) {
       onComplete?.({ cards_studied: cards.length, score });
       setPhase("done");
       return;
@@ -288,9 +308,14 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
                   <span><span className="text-muted-foreground">Answer: </span>{card.answer}</span>
                   {isTwoLanguages && <SpeakButton text={card.answer} lang={answerLang} />}
                 </p>
+                {!effectiveCorrect && willComeBack && (
+                  <p className="mt-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                    You’ll see this card again before the round ends
+                  </p>
+                )}
                 {!typeCorrect && !markedCorrect && (
                   <button
-                    onClick={() => { setMarkedCorrect(true); setScore((s) => s + 1); }}
+                    onClick={() => { setMarkedCorrect(true); award(); }}
                     className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 border border-border font-mono text-[10px] uppercase tracking-widest hover:border-positive hover:text-positive transition-colors rounded-md"
                   >
                     <Check className="w-3.5 h-3.5" /> I was right — mark correct
@@ -320,7 +345,7 @@ export default function PracticeMode({ cards, onExit, onComplete, onSwapCard, is
                 onClick={next}
                 className="mt-6 px-6 py-2.5 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest hover:opacity-90 transition-opacity rounded-md inline-flex items-center gap-2"
               >
-                {index < queue.length - 1 ? "Next question" : "See results"} <ArrowRight className="w-4 h-4" />
+                {willComeBack || index < queue.length - 1 ? "Next question" : "See results"} <ArrowRight className="w-4 h-4" />
               </button>
             )}
           </>

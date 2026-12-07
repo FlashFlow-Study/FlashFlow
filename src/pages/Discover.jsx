@@ -6,15 +6,19 @@ import { useAuth } from "@/lib/AuthContext";
 import DeckCard from "@/components/DeckCard";
 import { useCreators } from "@/hooks/useCreators";
 import { useSeo } from "@/lib/useSeo";
+import { loadAll } from "@/lib/query";
+import LoadError from "@/components/LoadError";
 
 export default function Discover() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [recentTags, setRecentTags] = useState([]); // [{ tag, weight }]
   const [recommended, setRecommended] = useState([]);
   const [matchedByDeck, setMatchedByDeck] = useState({});
   const [counts, setCounts] = useState({});
-  const { creatorName } = useCreators(recommended);
+  const { creatorName, creatorBadges } = useCreators(recommended);
 
   useSeo(
     "Discover Flashcards — Public Sets Picked For You | FlashFlow",
@@ -22,12 +26,15 @@ export default function Discover() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       if (!user?.id) return;
       setLoading(true);
+      setError(false);
       try {
         // 1. Recent study sessions → deck ids with recency weighting
-        const sessions = await base44.entities.StudySession.list("-created_date", 50);
+        const sessions = await loadAll(() => base44.entities.StudySession.list("-created_date", 50));
+        if (cancelled) return;
         const seenDeckIds = new Set();
         const deckWeights = {};
         sessions.forEach((s, i) => {
@@ -40,7 +47,10 @@ export default function Discover() {
         // 2. Fetch those decks → collect tag weights
         let tagWeights = {};
         if (studiedIds.length) {
-          const studiedDecks = await base44.entities.Deck.filter({ id: { $in: studiedIds } }).catch(() => []);
+          const studiedDecks = await loadAll(() =>
+            base44.entities.Deck.filter({ id: { $in: studiedIds } })
+          );
+          if (cancelled) return;
           studiedDecks.forEach((d) => {
             const w = deckWeights[d.id] || 0;
             (d.tags || []).forEach((t) => {
@@ -48,6 +58,7 @@ export default function Discover() {
             });
           });
         }
+        if (cancelled) return;
         setRecentTags(
           Object.entries(tagWeights)
             .sort((a, b) => b[1] - a[1])
@@ -55,9 +66,17 @@ export default function Discover() {
         );
 
         // 3. Public decks, excluding own + already studied
-        const all = await base44.entities.Deck.list("-created_date", 200);
+        const all = await loadAll(() => base44.entities.Deck.list("-created_date", 200));
+        if (cancelled) return;
+        // Discover lists only public sets whose creator chose to list them, and
+        // never a class or group set, whatever the fields say.
         const candidates = all.filter(
-          (d) => d.is_public && d.created_by_id !== user.id && !seenDeckIds.has(d.id)
+          (d) =>
+            d.is_public &&
+            d.discover_listed === true &&
+            !d.classroom_id &&
+            d.created_by_id !== user.id &&
+            !seenDeckIds.has(d.id)
         );
 
         // 4. Score by overlap with recent tag weights
@@ -76,24 +95,33 @@ export default function Discover() {
         scored.forEach((s) => { matchMap[s.deck.id] = s.matched; });
         setMatchedByDeck(matchMap);
 
-        // 5. Card counts for displayed decks
+        // 5. Card counts for displayed decks (decorative)
         const c = {};
         await Promise.all(
           scored.map(async (s) => {
             try {
-              const list = await base44.entities.Card.filter({ deck_id: s.deck.id }, undefined, 0);
+              const list = await loadAll(() =>
+                base44.entities.Card.filter({ deck_id: s.deck.id }, undefined, 0)
+              );
               c[s.deck.id] = list.length;
             } catch { /* ignore */ }
           })
         );
+        if (cancelled) return;
         setCounts(c);
       } catch {
-        setRecommended([]);
+        if (!cancelled) {
+          setRecommended([]);
+          setError(true);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [user?.id]);
+    return () => { cancelled = true; };
+  }, [user?.id, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   const hasRecentTags = recentTags.length > 0;
 
@@ -107,7 +135,7 @@ export default function Discover() {
           Discover decks
         </h1>
         <p className="mt-2 font-body text-sm text-muted-foreground max-w-lg">
-          Public sets picked from the tags of decks you've been studying recently.
+          Sets listed in Discover, picked from the tags of decks you've been studying recently.
         </p>
 
         {hasRecentTags && (
@@ -133,8 +161,14 @@ export default function Discover() {
         <div className="py-20 flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
+      ) : error ? (
+        <LoadError
+          message="Couldn't load your recommendations."
+          onRetry={reload}
+          className="mt-10 max-w-md mx-auto"
+        />
       ) : !hasRecentTags ? (
-        <div className="mt-10 p-8 border border-dashed border-slate-200 rounded-md text-center max-w-md mx-auto">
+        <div className="mt-10 p-8 border border-dashed border-border rounded-md text-center max-w-md mx-auto">
           <Sparkles className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
           <p className="font-body text-sm text-muted-foreground mb-4">
             Study a few decks and we'll recommend public sets based on their tags.
@@ -147,7 +181,7 @@ export default function Discover() {
           </Link>
         </div>
       ) : recommended.length === 0 ? (
-        <div className="mt-10 p-8 border border-dashed border-slate-200 rounded-md text-center max-w-md mx-auto">
+        <div className="mt-10 p-8 border border-dashed border-border rounded-md text-center max-w-md mx-auto">
           <p className="font-body text-sm text-muted-foreground mb-4">
             No public sets match your recent tags yet. Try browsing the library.
           </p>
@@ -168,7 +202,7 @@ export default function Discover() {
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {recommended.map((d, i) => (
               <div key={d.id} className="relative">
-                <DeckCard deck={d} index={i} cardCount={counts[d.id]} creatorName={creatorName(d)} />
+                <DeckCard deck={d} index={i} cardCount={counts[d.id]} creatorName={creatorName(d)} badges={creatorBadges(d)} />
                 {matchedByDeck[d.id]?.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {matchedByDeck[d.id].slice(0, 3).map((t) => (

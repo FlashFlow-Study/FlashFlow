@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
-import { Zap, Check, X, Trophy, Crown, Loader } from "lucide-react";
+import { Zap, Check, X, Trophy, Crown, Loader, Clock } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useLiveGame } from "@/hooks/useLiveGame";
 import SpecialCharToolbar from "@/components/SpecialCharToolbar";
 import BetaBadge from "@/components/BetaBadge";
+import RoundTimer from "@/components/live/RoundTimer";
+import { useCountdown } from "@/hooks/useCountdown";
 
 function Center({ children }) {
   return (
@@ -22,12 +24,41 @@ export default function LivePlay() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
   const [submitError, setSubmitError] = useState("");
+  const [forfeitedCard, setForfeitedCard] = useState(null);
   const inputRef = useRef(null);
   const activeInputRef = useRef(null);
   const lastCardRef = useRef(null);
 
   const { game, players, teams, my_card, already_answered } = state || {};
   const me = players?.find((p) => p.id === playerId) || null;
+
+  // Race rounds run on a clock. The server sends how many seconds are left; the
+  // countdown ticks locally from there and stops once this player has answered.
+  const isRaceLive = game?.status === "in_progress" && game?.mode === "race";
+  const [deadline, setDeadline] = useState(0);
+  useEffect(() => {
+    if (!isRaceLive || !game?.time_limit) { setDeadline(0); return; }
+    setDeadline(Date.now() + (game.seconds_left || 0) * 1000);
+  }, [isRaceLive, game?.current_round, game?.card_started_at, game?.time_limit]);
+  const remainingMs = useCountdown(deadline, isRaceLive && !already_answered);
+
+  // Anti-cheat: leaving the tab during a race round forfeits it — the round is
+  // marked wrong and locked. Only fires while the round is open and unanswered.
+  useEffect(() => {
+    if (!isRaceLive || already_answered || !my_card?.id) return;
+    const onHide = () => {
+      if (!document.hidden) return;
+      setForfeitedCard(my_card.id);
+      base44.functions.invoke("submitLiveAnswer", {
+        game_id: gameId,
+        player_id: playerId,
+        player_token: playerToken,
+        forfeit: true,
+      }).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [isRaceLive, already_answered, my_card?.id, gameId, playerId, playerToken]);
 
   // Clear feedback when the current card changes.
   useEffect(() => {
@@ -37,20 +68,22 @@ export default function LivePlay() {
       setResult(null);
       setAnswer("");
       setSubmitError("");
+      setForfeitedCard(null);
     }
   }, [my_card?.id]);
 
-  const submit = async (e) => {
+  const submit = async (e, chosen) => {
     e?.preventDefault();
     setSubmitError("");
-    if (!answer.trim()) return;
+    const text = (chosen ?? answer).trim();
+    if (!text) return;
     setSubmitting(true);
     try {
       const res = await base44.functions.invoke("submitLiveAnswer", {
         game_id: gameId,
         player_id: playerId,
         player_token: playerToken,
-        answer: answer.trim()
+        answer: text
       });
       setResult(res.data);
       if (res.data.is_correct) setAnswer("");
@@ -90,6 +123,11 @@ export default function LivePlay() {
             <p className="mt-2 font-body text-sm text-muted-foreground">
               You're in, {me?.display_name || "player"}. Hang tight — the game begins soon.
             </p>
+            {game.mode === "race" && (
+              <p className="mt-3 font-mono text-[10px] uppercase tracking-widest text-amber-600 dark:text-amber-400">
+                Leave the tab mid-round and that round counts as wrong.
+              </p>
+            )}
           </div>
         )}
 
@@ -107,6 +145,8 @@ export default function LivePlay() {
             submitting={submitting}
             result={result}
             submitError={submitError}
+            remainingMs={deadline ? remainingMs : null}
+            forfeited={!!forfeitedCard && forfeitedCard === my_card?.id}
           />
         )}
 
@@ -119,9 +159,13 @@ export default function LivePlay() {
 }
 
 function PlayActive(props) {
-  const { game, my_card, already_answered, me, answer, setAnswer, inputRef, activeInputRef, submit, submitting, result, submitError } = props;
+  const { game, my_card, already_answered, me, answer, setAnswer, inputRef, activeInputRef, submit, submitting, result, submitError, remainingMs, forfeited } = props;
 
   const finished = game.mode === "team" && me && me.current_index >= game.total_rounds;
+  // The clock has run out for this round (null means no clock is running).
+  const expired = remainingMs !== null && remainingMs <= 0;
+  // Multiple choice: options come from the game state (the right one is among them).
+  const options = game.answer_mode === "choice" && (my_card?.options?.length || 0) >= 2 ? my_card.options : null;
 
   if (finished) {
     return (
@@ -137,18 +181,38 @@ function PlayActive(props) {
   if (game.mode === "race" && already_answered) {
     return (
       <div className="text-center py-12">
-        {result && (
-          result.is_correct
+        {(result || forfeited) && (
+          result?.is_correct
             ? <Check className="w-10 h-10 text-positive mx-auto" />
             : <X className="w-10 h-10 text-destructive mx-auto" />
         )}
         <h2 className="mt-3 font-display text-2xl text-foreground">
-          {result ? (result.is_correct ? `Correct! +${result.earned}` : "Not quite") : "Answer locked"}
+          {forfeited
+            ? "Round forfeited"
+            : result
+              ? (result.is_correct ? `Correct! +${result.earned}` : "Not quite")
+              : "Answer locked"}
         </h2>
+        {forfeited && (
+          <p className="mt-2 font-body text-sm text-muted-foreground">You left the tab, so this round counts as wrong.</p>
+        )}
         {result && !result.is_correct && (
           <p className="mt-2 font-body text-sm text-muted-foreground">Answer: {result.correct_answer}</p>
         )}
-        <p className="mt-4 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Waiting for the host to advance…</p>
+        <p className="mt-4 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Next question coming up…</p>
+      </div>
+    );
+  }
+
+  if (expired) {
+    return (
+      <div className="text-center py-12">
+        <Clock className="w-10 h-10 text-destructive mx-auto" />
+        <h2 className="mt-3 font-display text-2xl text-foreground">Time's up</h2>
+        <p className="mt-2 font-body text-sm text-muted-foreground">Waiting for the next question…</p>
+        <p className="mt-4 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+          Your score: <span className="text-primary">{me?.score || 0}</span>
+        </p>
       </div>
     );
   }
@@ -159,6 +223,11 @@ function PlayActive(props) {
 
   return (
     <div>
+      {remainingMs !== null && game.time_limit > 0 && (
+        <div className="mb-4">
+          <RoundTimer remainingMs={remainingMs} totalSeconds={game.time_limit} />
+        </div>
+      )}
       <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
         {game.mode === "race" ? `Round ${Math.min(game.current_round + 1, game.total_rounds)} / ${game.total_rounds}` : `Card ${(me?.current_index || 0) + 1} / ${game.total_rounds}`}
       </p>
@@ -167,17 +236,38 @@ function PlayActive(props) {
       </div>
 
       <form onSubmit={submit} className="mt-5">
-        <input
-          ref={(el) => { inputRef.current = el; activeInputRef.current = el ? { element: el, onChange: setAnswer } : null; }}
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          autoFocus
-          className="w-full px-4 py-3 bg-background border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md"
-          placeholder="Type your answer…"
-        />
-        <div className="mt-3">
-          <SpecialCharToolbar activeInputRef={activeInputRef} />
-        </div>
+        {options && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {options.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => { setAnswer(opt); submit(null, opt); }}
+                disabled={submitting}
+                className={`text-left px-4 py-3 border rounded-md font-body text-sm text-foreground transition-colors disabled:opacity-60 ${
+                  answer === opt ? "border-primary bg-primary/5" : "border-border bg-card hover:border-primary"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        )}
+        {!options && (
+          <>
+            <input
+              ref={(el) => { inputRef.current = el; activeInputRef.current = el ? { element: el, onChange: setAnswer } : null; }}
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              autoFocus
+              className="w-full px-4 py-3 bg-background border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md"
+              placeholder="Type your answer…"
+            />
+            <div className="mt-3">
+              <SpecialCharToolbar activeInputRef={activeInputRef} />
+            </div>
+          </>
+        )}
         {submitError && <p className="mt-3 font-body text-sm text-destructive">{submitError}</p>}
         {result && (
           <div className={`mt-3 p-3 border rounded-md flex items-center gap-2 ${result.is_correct ? "border-positive bg-positive/5" : "border-destructive bg-destructive/5"}`}>
@@ -188,13 +278,15 @@ function PlayActive(props) {
             </p>
           </div>
         )}
-        <button
-          type="submit"
-          disabled={submitting || !answer.trim()}
-          className="mt-4 inline-flex items-center gap-2 px-5 py-3 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest hover:opacity-90 transition-opacity rounded-md disabled:opacity-60"
-        >
-          {submitting ? "Submitting…" : "Submit"}
-        </button>
+        {!options && (
+          <button
+            type="submit"
+            disabled={submitting || !answer.trim()}
+            className="mt-4 inline-flex items-center gap-2 px-5 py-3 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest hover:opacity-90 transition-opacity rounded-md disabled:opacity-60"
+          >
+            {submitting ? "Submitting…" : "Submit"}
+          </button>
+        )}
       </form>
 
       <p className="mt-6 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Your score: <span className="text-primary">{me?.score || 0}</span></p>

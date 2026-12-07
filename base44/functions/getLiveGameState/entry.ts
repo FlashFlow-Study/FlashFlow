@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
+import { buildChoiceOptions, roundTimeLimit } from '../../shared/liveGame.ts';
 
 // Cards rarely change mid-game, so cache them briefly per deck to avoid
 // re-reading the whole deck on every poll from every player.
@@ -16,7 +17,7 @@ export default async function(req) {
     const game = await base44.asServiceRole.entities.LiveGame.get(game_id).catch(() => null);
     if (!game) return Response.json({ error: 'Game not found' }, { status: 404 });
 
-    const players = await base44.asServiceRole.entities.LivePlayer.filter({ game_id }, 'joined_at', 200);
+    const players = await base44.asServiceRole.entities.LivePlayer.filter({ game_id }, 'joined_at', 250);
 
     // Authorization: a joined player proves identity with the player_token issued
     // at join time. The authenticated game host may fetch full state without a
@@ -75,6 +76,12 @@ export default async function(req) {
       hostCard = cardMap[game.current_card_id] || null;
     }
 
+    // Race rounds run on a clock: how long this card gets, and how much is left.
+    const raceCard = game.mode === 'race' ? (cardMap[game.current_card_id] || null) : null;
+    const timeLimit = raceCard ? roundTimeLimit(raceCard) : 0;
+    const elapsedSecs = game.card_started_at ? (Date.now() - new Date(game.card_started_at).getTime()) / 1000 : 0;
+    const secondsLeft = timeLimit ? Math.max(0, Math.ceil(timeLimit - elapsedSecs)) : 0;
+
     // Team aggregation (team mode).
     const teams = {};
     players.forEach(p => {
@@ -107,6 +114,20 @@ export default async function(req) {
         : (totalRounds ? Math.min(1, (p.current_index || 0) / totalRounds) : 0)
     })).sort((a, b) => b.score - a.score);
 
+    // Cards go out without their answer: the right one only ever travels inside
+    // the multiple-choice options. Options are built from the deck's own answers
+    // and come out in the same order on every poll.
+    const answerMode = game.answer_mode === 'choice' ? 'choice' : 'typed';
+    const deckAnswers = cards.map(c => c.back);
+    const cardOut = (card) => {
+      if (!card) return null;
+      const out: any = { id: card.id, front: card.front };
+      if (answerMode === 'choice') {
+        out.options = buildChoiceOptions(card.back, deckAnswers, `${game.id}:${card.id}`);
+      }
+      return out;
+    };
+
     return Response.json({
       game: {
         id: game.id,
@@ -114,20 +135,23 @@ export default async function(req) {
         deck_title: game.deck_title,
         join_code: game.join_code,
         mode: game.mode,
+        answer_mode: answerMode,
         status: game.status,
         host_user_id: game.host_user_id,
         current_card_id: game.current_card_id,
         current_round: game.current_round || 0,
         card_started_at: game.card_started_at,
+        time_limit: timeLimit,
+        seconds_left: secondsLeft,
         total_rounds: totalRounds,
         race_progress: game.mode === 'race' && totalRounds ? Math.min(1, (game.current_round || 0) / totalRounds) : 0,
         winning_team: game.winning_team || 0
       },
       players: playersOut,
       teams: teamList,
-      my_card: myCard ? { id: myCard.id, front: myCard.front, back: myCard.back } : null,
+      my_card: cardOut(myCard),
       already_answered: alreadyAnswered,
-      host_card: hostCard ? { id: hostCard.id, front: hostCard.front, back: hostCard.back } : null
+      host_card: cardOut(hostCard)
     });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });

@@ -1,0 +1,29 @@
+{
+  "name": "DeckRating",
+  "type": "object",
+  "properties": {
+    "deck_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rating": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "deck_id",
+    "rating"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

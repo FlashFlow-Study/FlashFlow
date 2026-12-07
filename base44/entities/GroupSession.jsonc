@@ -1,0 +1,46 @@
+{
+  "name": "GroupSession",
+  "type": "object",
+  "properties": {
+    "classroom_id": {
+      "type": "string"
+    },
+    "deck_id": {
+      "type": "string"
+    },
+    "deck_title": {
+      "type": "string",
+      "default": ""
+    },
+    "mode": {
+      "type": "string",
+      "default": "flashcards"
+    },
+    "starts_at": {
+      "type": "string"
+    },
+    "created_by_name": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "required": [
+    "classroom_id",
+    "deck_id",
+    "starts_at"
+  ],
+  "rls": {
+    "read": false,
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": false
+  }
+}

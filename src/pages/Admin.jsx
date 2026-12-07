@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Ban as BanIcon, ShieldCheck, FileLock, Loader2, Lock, Newspaper, ShieldAlert } from "lucide-react";
+import { Ban as BanIcon, ShieldCheck, FileLock, Loader2, Newspaper, ShieldAlert } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { useSeo } from "@/lib/useSeo";
 import MaintenanceCard from "@/components/admin/MaintenanceCard";
+import StatusUpdateCard from "@/components/admin/StatusUpdateCard";
+import DuplicateAccounts from "@/components/admin/DuplicateAccounts";
+import FeedbackList from "@/components/admin/FeedbackList";
+import Forbidden from "@/pages/Forbidden";
 
 export default function Admin() {
   const { user } = useAuth();
@@ -36,19 +40,7 @@ export default function Admin() {
     })();
   }, [isAdmin]);
 
-  if (!isAdmin)
-    return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <Lock className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
-        <p className="font-display text-2xl text-foreground">Admins only</p>
-        <p className="mt-2 font-body text-sm text-muted-foreground">
-          You don't have access to this page.
-        </p>
-        <Link to="/" className="mt-6 inline-block font-mono text-xs uppercase tracking-widest text-primary">
-          ← Back home
-        </Link>
-      </div>
-    );
+  if (!isAdmin) return <Forbidden />;
 
   const sections = [
     {
@@ -131,6 +123,18 @@ export default function Admin() {
             </motion.div>
           );
         })}
+      </div>
+
+      <div className="mt-8">
+        <FeedbackList />
+      </div>
+
+      <div className="mt-8">
+        <DuplicateAccounts />
+      </div>
+
+      <div className="mt-8">
+        <StatusUpdateCard />
       </div>
 
       <div className="mt-8">

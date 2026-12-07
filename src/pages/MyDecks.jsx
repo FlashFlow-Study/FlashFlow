@@ -4,6 +4,9 @@ import { Plus, Upload, Loader2, BookOpen, FolderPlus, Folder, X, GripVertical } 
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import DeckCard from "@/components/DeckCard";
+import { isDeckOwner } from "@/lib/deckOwnership";
+import { loadAll } from "@/lib/query";
+import LoadError from "@/components/LoadError";
 
 export default function MyDecks() {
   const { user } = useAuth();
@@ -11,6 +14,8 @@ export default function MyDecks() {
   const [counts, setCounts] = useState({});
   const [folders, setFolders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
@@ -18,30 +23,45 @@ export default function MyDecks() {
   const [dragOver, setDragOver] = useState(null); // folder id | "unfiled" | null
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      setLoading(true);
+      setError(false);
       try {
-        const [all, folderList] = await Promise.all([
-          base44.entities.Deck.list("-created_date", 200),
-          base44.entities.Folder.list("-created_date", 100).catch(() => []),
-        ]);
-        const mine = all.filter((d) => d.created_by_id === user?.id);
+        // The deck list decides the empty state, so a failure is surfaced as an
+        // error rather than as "You have no decks yet".
+        const all = await loadAll(() => base44.entities.Deck.list("-created_date", 200));
+        if (cancelled) return;
+        // Folders and card counts only decorate the page.
+        const folderList = await loadAll(() => base44.entities.Folder.list("-created_date", 100)).catch(() => []);
+        if (cancelled) return;
+        const mine = all.filter((d) => isDeckOwner(d, user));
         setDecks(mine);
         setFolders(folderList);
         const c = {};
         await Promise.all(
           mine.map(async (d) => {
-            const list = await base44.entities.Card.filter({ deck_id: d.id }, undefined, 0);
+            const list = await loadAll(() =>
+              base44.entities.Card.filter({ deck_id: d.id }, undefined, 0)
+            ).catch(() => []);
             c[d.id] = list.length;
           })
         );
+        if (cancelled) return;
         setCounts(c);
       } catch {
-        setDecks([]);
+        if (!cancelled) {
+          setDecks([]);
+          setError(true);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [user?.id]);
+    return () => { cancelled = true; };
+  }, [user?.id, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   const createFolder = async () => {
     if (!newFolderName.trim()) return;
@@ -133,7 +153,7 @@ export default function MyDecks() {
             activeFilter === "all" ? "border-primary text-primary bg-primary/5" : "border-border text-muted-foreground hover:border-primary hover:text-foreground"
           } ${dropTargetClass("all")}`}
         >
-          All ({decks.length})
+          All ({error ? "—" : decks.length})
         </button>
         <button
           onClick={() => setActiveFilter("unfiled")}
@@ -144,7 +164,7 @@ export default function MyDecks() {
             activeFilter === "unfiled" ? "border-primary text-primary bg-primary/5" : "border-border text-muted-foreground hover:border-primary hover:text-foreground"
           } ${dropTargetClass("unfiled")}`}
         >
-          Unfiled ({decks.filter((d) => !d.folder_id).length})
+          Unfiled ({error ? "—" : decks.filter((d) => !d.folder_id).length})
         </button>
         {folders.map((f) => {
           const count = decks.filter((d) => d.folder_id === f.id).length;
@@ -206,7 +226,7 @@ export default function MyDecks() {
 
       <div className="mt-4 flex items-center justify-between">
         <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-          {loading ? "Loading…" : `${filteredDecks.length} ${filteredDecks.length === 1 ? "deck" : "decks"}`}
+          {loading ? "Loading…" : error ? "—" : `${filteredDecks.length} ${filteredDecks.length === 1 ? "deck" : "decks"}`}
         </p>
         {draggingId && (
           <p className="font-mono text-[10px] uppercase tracking-widest text-primary">
@@ -219,6 +239,8 @@ export default function MyDecks() {
         <div className="py-20 flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-primary" />
         </div>
+      ) : error ? (
+        <LoadError onRetry={reload} className="py-20" />
       ) : filteredDecks.length === 0 ? (
         <div className="py-20 text-center border border-dashed border-blue-200 dark:border-blue-800 rounded-xl">
           <BookOpen className="w-10 h-10 text-muted-foreground mx-auto mb-4" />

@@ -1,17 +1,18 @@
 import React from "react";
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 
-export default function UserBadges({ verified, admin, className = "" }) {
+export default function UserBadges({ verified, admin, className = "", size = "h-5 w-5" }) {
   if (!verified && !admin) return null;
   return (
     <span className={`inline-flex items-center gap-1 align-middle ${className}`}>
       {admin &&
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-indigo-500 text-white rounded-full font-mono uppercase tracking-widest leading-none text-sm">
-          <ShieldCheck className="w-2.5 h-2.5" /> Admin
-        </span>
+      <ShieldCheck
+        className={`text-indigo-500 shrink-0 ${size}`}
+        aria-label="Admin"
+        title="Admin" />
       }
       {verified &&
-      <BadgeCheck className="text-primary shrink-0 h-5 w-5" aria-label="Verified" />
+      <BadgeCheck className={`text-primary shrink-0 ${size}`} aria-label="Verified" />
       }
     </span>);
 

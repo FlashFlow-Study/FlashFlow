@@ -9,6 +9,7 @@ import {
   fmtDate,
 } from "@/lib/assignmentStatus";
 import { modeLabel } from "@/lib/assignments";
+import { useStudentNames } from "@/hooks/useStudentNames";
 
 const SORTS = [
   { key: "name", label: "Name" },
@@ -32,6 +33,7 @@ export default function AssignmentOverview({ assignment, members, completions, o
   }, [completions]);
 
   const total = assignmentTotal(assignment);
+  const { nameFor } = useStudentNames(members);
 
   const rows = useMemo(() => {
     const list = members.map((m) => {
@@ -39,19 +41,25 @@ export default function AssignmentOverview({ assignment, members, completions, o
       const status = completionStatus(assignment, comp);
       const correct = comp?.questions_correct || 0;
       const pct = studentPct(correct, total);
-      return { member: m, comp, status, correct, pct };
+      return { member: m, name: nameFor(m), comp, status, correct, pct };
     });
     const q = query.trim().toLowerCase();
-    const filtered = q ? list.filter((r) => (r.member.student_email || "").toLowerCase().includes(q)) : list;
+    const filtered = q
+      ? list.filter(
+          (r) =>
+            (r.name || "").toLowerCase().includes(q) ||
+            (r.member.student_email || "").toLowerCase().includes(q)
+        )
+      : list;
     const sorted = [...filtered].sort((a, b) => {
-      if (sortKey === "name") return (a.member.student_email || "").localeCompare(b.member.student_email || "");
+      if (sortKey === "name") return (a.name || "").localeCompare(b.name || "");
       if (sortKey === "status") return STATUS_RANK[a.status.key] - STATUS_RANK[b.status.key];
       if (sortKey === "score") return (b.pct ?? -1) - (a.pct ?? -1);
       if (sortKey === "lateness") return (b.status.daysLate || b.status.daysOverdue || 0) - (a.status.daysLate || a.status.daysOverdue || 0);
       return 0;
     });
     return sorted;
-  }, [members, completionByEmail, assignment, total, query, sortKey]);
+  }, [members, completionByEmail, assignment, total, query, sortKey, nameFor]);
 
   // Class-level aggregates
   const doneCount = rows.filter((r) => r.status.key === "done" || r.status.key === "late").length;
@@ -152,7 +160,7 @@ export default function AssignmentOverview({ assignment, members, completions, o
                 onClick={() => onPickStudent?.(r.member, r.comp)}
                 className="cursor-pointer hover:bg-primary/5 transition-colors"
               >
-                <td className="px-4 py-3 font-body text-foreground truncate max-w-[200px]">{r.member.student_email}</td>
+                <td className="px-4 py-3 font-body text-foreground truncate max-w-[200px]">{r.name}</td>
                 <td className="px-4 py-3">
                   <span className={`inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-widest px-2 py-1 border rounded ${statusBadgeClass(r.status.tone)}`}>
                     {r.status.label}

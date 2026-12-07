@@ -115,7 +115,7 @@ ${cardContent}
       cleaned.map((q) => ({
         deck_id: deckId,
         ...q,
-        deck_is_public: !!deck.is_public,
+        deck_is_public: deck.classroom_id ? false : !!deck.is_public,
         deck_classroom_members: Array.isArray(deck.classroom_members) ? deck.classroom_members : [],
       }))
     );

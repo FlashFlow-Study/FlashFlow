@@ -1,0 +1,71 @@
+{
+  "name": "SchoolDomainRequest",
+  "type": "object",
+  "properties": {
+    "school_name": {
+      "type": "string",
+      "default": ""
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requester_email": {
+      "type": "string",
+      "default": ""
+    },
+    "user_id": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string",
+      "default": ""
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ],
+      "default": "pending"
+    },
+    "reviewed_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "reviewed_by": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "domain"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

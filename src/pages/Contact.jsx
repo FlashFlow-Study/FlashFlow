@@ -1,29 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Mail, MessageSquare, Send } from "lucide-react";
 import { useSeo } from "@/lib/useSeo";
 import { base44 } from "@/api/base44Client";
-
-const TURNSTILE_SITE_KEY = "0x4AAAAAAFFY-Rli9qa7tCcK";
-const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-
-// Lazy-load the Turnstile script the first time the Contact page mounts.
-// Other pages never load it.
-let scriptPromise = null;
-function loadTurnstile() {
-  if (typeof window !== "undefined" && window.turnstile) return Promise.resolve();
-  if (scriptPromise) return scriptPromise;
-  scriptPromise = new Promise((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = TURNSTILE_SCRIPT;
-    s.async = true;
-    s.defer = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Failed to load Turnstile"));
-    document.head.appendChild(s);
-  });
-  return scriptPromise;
-}
+import TurnstileGate from "@/components/TurnstileGate";
 
 export default function Contact() {
   useSeo(
@@ -39,34 +19,7 @@ export default function Contact() {
   const [error, setError] = useState("");
   const [token, setToken] = useState("");
 
-  const widgetRef = useRef(null);
-  const widgetIdRef = useRef(null);
-
-  // Render the Turnstile widget (explicit render). Re-renders when the form
-  // reappears after a "Send another" so a fresh token is always collected.
-  useEffect(() => {
-    if (sent) return;
-    let cancelled = false;
-    loadTurnstile()
-      .then(() => {
-        if (cancelled || !widgetRef.current || !window.turnstile) return;
-        widgetIdRef.current = window.turnstile.render(widgetRef.current, {
-          sitekey: TURNSTILE_SITE_KEY,
-          action: "contact",
-          callback: (t) => setToken(t),
-          "expired-callback": () => setToken("")
-        });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      if (widgetIdRef.current != null && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
-      setToken("");
-    };
-  }, [sent]);
+  const gateRef = useRef(null);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -88,13 +41,12 @@ export default function Contact() {
         message: message.trim(),
         turnstile_token: token
       });
+      setToken("");
       setSent(true);
     } catch (err) {
       setError("Something went wrong sending your message. Please try again.");
       // Tokens are single-use — reset the widget for a fresh one on retry.
-      if (widgetIdRef.current != null && window.turnstile) {
-        window.turnstile.reset(widgetIdRef.current);
-      }
+      gateRef.current?.reset();
       setToken("");
     } finally {
       setSending(false);
@@ -188,7 +140,12 @@ export default function Contact() {
                 placeholder="How can we help?" />
 
               </div>
-              <div ref={widgetRef} className="min-h-[65px]" aria-label="Bot protection" />
+              <TurnstileGate
+                ref={gateRef}
+                action="contact"
+                onToken={(t) => setToken(t || "")}
+                className="min-h-[65px]"
+              />
               {error && <p className="font-body text-sm text-destructive">{error}</p>}
               <button
               type="submit"

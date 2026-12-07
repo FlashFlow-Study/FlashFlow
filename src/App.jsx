@@ -14,14 +14,20 @@ import CreateDeck from './pages/CreateDeck';
 import DeckDetail from './pages/DeckDetail';
 import Study from './pages/Study';
 import Account from './pages/Account';
+import AccountStanding from './pages/AccountStanding';
 import About from './pages/About';
 import Contact from './pages/Contact';
+import Status from './pages/Status';
 import EditDeck from './pages/EditDeck';
 import Search from './pages/Search';
+import ImportSet from './pages/ImportSet';
+import Mocks from './pages/Mocks';
 import Discover from './pages/Discover';
 import MyDecks from './pages/MyDecks';
 import Classrooms from './pages/Classrooms';
 import ClassroomDetail from './pages/ClassroomDetail';
+import Groups from './pages/Groups';
+import GroupDetail from './pages/GroupDetail';
 import Join from './pages/Join';
 import LiveJoin from './pages/LiveJoin';
 import LiveCreate from './pages/LiveCreate';
@@ -29,8 +35,10 @@ import LiveHost from './pages/LiveHost';
 import LivePlay from './pages/LivePlay';
 import CreateAssignment from './pages/CreateAssignment';
 import Profile from './pages/Profile';
+import Creator from './pages/Creator';
 import AdminDataPrivacy from './pages/AdminDataPrivacy';
 import AdminVerify from './pages/AdminVerify';
+import Verify from './pages/Verify';
 import TeacherDashboard from './pages/TeacherDashboard';
 import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
@@ -47,37 +55,47 @@ import ResetPassword from './pages/ResetPassword';
 import OAuthConsent from './pages/OAuthConsent';
 import Maintenance from './pages/Maintenance';
 import ExamPractice from './pages/ExamPractice';
+import Progress from './pages/Progress';
+import Review from './pages/Review';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppLayout from '@/components/AppLayout';
 import BannedScreen from '@/components/BannedScreen';
 import BlogSite from '@/components/BlogSite';
 import { isBlogHost } from '@/lib/blogHost';
+import PlannedDowntimeBanner from '@/components/PlannedDowntimeBanner';
 
 const MAINTENANCE_BYPASS = new Set([
   '/maintenance', '/admin', '/admin/verify', '/admin/data-privacy',
-  '/oauth-consent', '/oauth/consent', '/terms', '/privacy'
+  '/oauth-consent', '/oauth/consent', '/terms', '/privacy', '/status'
 ]);
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, ban, user } = useAuth();
   const location = useLocation();
-  const [maintenance, setMaintenance] = useState(false);
+  const [maintenanceRecord, setMaintenanceRecord] = useState(null);
+  // The mocks subdomain serves the mock-exam hub directly at its root.
+  const mocksHost =
+    typeof window !== "undefined" && window.location.hostname.startsWith("mocks.");
 
-  // Fetch the maintenance record once on load. The entity is public-read so this
-  // works while signed out. A missing record or a fetch error fails open
-  // (maintenance stays false) so a glitch can never lock everyone out.
+  // Read the maintenance record on load and every few minutes after. The entity
+  // is public-read so this works while signed out. A missing record or a fetch
+  // error fails open (maintenance stays false) so a glitch can never lock
+  // everyone out.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const load = async () => {
       try {
         const items = await base44.entities.MaintenanceMode.list(undefined, 1);
         const rec = Array.isArray(items) ? items[0] : null;
-        if (!cancelled) setMaintenance(rec && rec.enabled ? rec : false);
+        if (!cancelled) setMaintenanceRecord(rec || null);
       } catch {
-        if (!cancelled) setMaintenance(false);
+        if (!cancelled) setMaintenanceRecord(null);
       }
-    })();
-    return () => { cancelled = true; };
+    };
+    load();
+    // Also picks up a downtime banner an admin schedules while people browse.
+    const timer = setInterval(load, 5 * 60 * 1000);
+    return () => { cancelled = true; clearInterval(timer); };
   }, []);
 
   // Show loading spinner while checking app public settings or auth
@@ -109,13 +127,16 @@ const AuthenticatedApp = () => {
   const bypassed =
     MAINTENANCE_BYPASS.has(location.pathname) || location.pathname.startsWith('/oauth');
   const isAdmin = user?.role === 'admin';
+  const maintenance = maintenanceRecord?.enabled ? maintenanceRecord : false;
   if (maintenance && !bypassed && !isAdmin) {
     return <Maintenance record={maintenance} />;
   }
 
   // Render the main app
   return (
-    <Routes>
+    <>
+      <PlannedDowntimeBanner record={maintenanceRecord} />
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -123,15 +144,19 @@ const AuthenticatedApp = () => {
       <Route path="/maintenance" element={<Maintenance />} />
       <Route path="/oauth/consent" element={<OAuthConsent />} />
       <Route element={<AppLayout />}>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={mocksHost ? <Mocks /> : <Home />} />
+        <Route path="/mocks" element={<Mocks />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/status" element={<Status />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/search" element={<Search />} />
+        <Route path="/import" element={<ImportSet />} />
         <Route path="/live" element={<LiveJoin />} />
         <Route path="/deck/:id" element={<DeckDetail />} />
         <Route path="/profile/:userId" element={<Profile />} />
+        <Route path="/creator/:userId" element={<Creator />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog/:id" element={<BlogPost />} />
         <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
@@ -141,11 +166,16 @@ const AuthenticatedApp = () => {
           <Route path="/discover" element={<Discover />} />
           <Route path="/classrooms" element={<Classrooms />} />
           <Route path="/classroom/:id" element={<ClassroomDetail />} />
+          <Route path="/groups" element={<Groups />} />
+          <Route path="/group/:id" element={<GroupDetail />} />
           <Route path="/join" element={<Join />} />
           <Route path="/live/create" element={<LiveCreate />} />
           <Route path="/assign/:classroomId" element={<CreateAssignment />} />
           <Route path="/exam/:deckId" element={<ExamPractice />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/progress" element={<Progress />} />
+          <Route path="/standing" element={<AccountStanding />} />
+          <Route path="/verify" element={<Verify />} />
           <Route path="/admin/data-privacy" element={<AdminDataPrivacy />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/admin/banland" element={<AdminBanland />} />
@@ -157,11 +187,13 @@ const AuthenticatedApp = () => {
       </Route>
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
         <Route path="/live/host/:gameId" element={<LiveHost />} />
+        <Route path="/review" element={<Review />} />
       </Route>
       <Route path="/live/play/:gameId/:playerId" element={<LivePlay />} />
       <Route path="/study/:id/:mode" element={<Study />} />
       <Route path="*" element={<PageNotFound />} />
-    </Routes>
+      </Routes>
+    </>
   );
 };
 

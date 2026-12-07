@@ -58,7 +58,7 @@ export default function TeacherDashboard() {
     (async () => {
       try {
         const all = await base44.entities.Classroom.list("-created_date", 100);
-        const mine = all.filter((c) => c.created_by_id === user?.id);
+        const mine = all.filter((c) => c.created_by_id === user?.id && (c.type || "class") !== "group");
         setClassrooms(mine);
         if (mine.length) setSelectedId(mine[0].id);
       } catch {
@@ -168,7 +168,7 @@ export default function TeacherDashboard() {
       </p>
 
       {classrooms.length === 0 ? (
-        <div className="mt-8 p-10 border border-dashed border-slate-200 rounded-md text-center">
+        <div className="mt-8 p-10 border border-dashed border-border rounded-md text-center">
           <GraduationCap className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
           <h2 className="font-display text-2xl text-foreground">No classes yet</h2>
           <p className="mt-2 font-body text-sm text-muted-foreground">
@@ -224,7 +224,7 @@ export default function TeacherDashboard() {
               {loading ? (
                 <p className="mt-4 font-mono text-xs uppercase tracking-widest text-muted-foreground">Loading…</p>
               ) : sortedAssignments.length === 0 ? (
-                <div className="mt-4 p-6 border border-dashed border-slate-200 rounded-md text-center">
+                <div className="mt-4 p-6 border border-dashed border-border rounded-md text-center">
                   <ClipboardList className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
                   <p className="font-body text-sm text-muted-foreground">
                     No assignments yet. Create one to track student progress.
@@ -316,7 +316,7 @@ export default function TeacherDashboard() {
                   />
                 </div>
               ) : (
-                <div className="p-10 border border-dashed border-slate-200 rounded-md text-center h-full flex flex-col items-center justify-center">
+                <div className="p-10 border border-dashed border-border rounded-md text-center h-full flex flex-col items-center justify-center">
                   <ClipboardList className="w-10 h-10 text-muted-foreground mx-auto mb-4" />
                   <h2 className="font-display text-2xl text-foreground">Select an assignment</h2>
                   <p className="mt-2 font-body text-sm text-muted-foreground max-w-sm">

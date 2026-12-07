@@ -8,7 +8,11 @@ export async function exportUserData(userId) {
     sessions, folders, profiles, stars,
   ] = await Promise.all([
     base44.entities.User.get(userId).catch(() => null),
-    base44.entities.Deck.filter({ created_by_id: userId }, undefined, 1000).catch(() => []),
+    base44.entities.Deck.filter(
+      { $or: [{ created_by_id: userId }, { owner_user_id: userId }] },
+      undefined,
+      1000
+    ).catch(() => []),
     base44.entities.Classroom.filter({ created_by_id: userId }, undefined, 1000).catch(() => []),
     base44.entities.ClassroomMembership.filter({ user_id: userId }, undefined, 1000).catch(() => []),
     base44.entities.Assignment.filter({ created_by_id: userId }, undefined, 1000).catch(() => []),
@@ -78,10 +82,18 @@ export async function eraseUserData(userId, { deleteAccount = false } = {}) {
 
   // 1. Decks owned by the user + their cards.
   let decks = [];
-  try { decks = await base44.entities.Deck.filter({ created_by_id: userId }, undefined, 1000); } catch { /* ignore */ }
+  try {
+    decks = await base44.entities.Deck.filter(
+      { $or: [{ created_by_id: userId }, { owner_user_id: userId }] },
+      undefined,
+      1000
+    );
+  } catch { /* ignore */ }
   const deckIds = decks.map((d) => d.id);
   if (deckIds.length) await step("cards", () => base44.entities.Card.deleteMany({ deck_id: { $in: deckIds } }));
-  await step("decks", () => base44.entities.Deck.deleteMany({ created_by_id: userId }));
+  await step("decks", () => base44.entities.Deck.deleteMany(
+    deckIds.length ? { id: { $in: deckIds } } : { created_by_id: userId }
+  ));
 
   // 2. Classrooms owned by the user + their memberships / assignments.
   let classrooms = [];

@@ -14,6 +14,13 @@ export default async function(req) {
     if (game.status !== 'in_progress') return Response.json({ error: 'Game not in progress' }, { status: 400 });
     if (game.mode !== 'race') return Response.json({ error: 'Advancing cards is for race mode' }, { status: 400 });
 
+    // The host screen auto-advances at the buzzer, so it names the round it is
+    // moving on from: a duplicate or late call can never skip a card.
+    const from_round = body?.from_round;
+    if (from_round !== undefined && from_round !== null && Number(from_round) !== (game.current_round || 0)) {
+      return Response.json({ ok: true, stale: true, current_round: game.current_round || 0 });
+    }
+
     const nextRound = (game.current_round || 0) + 1;
     if (nextRound >= game.card_order.length) {
       await base44.asServiceRole.entities.LiveGame.update(game_id, { status: 'ended' });

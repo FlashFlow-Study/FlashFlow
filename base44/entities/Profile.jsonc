@@ -9,9 +9,20 @@
       "type": "string",
       "default": ""
     },
+    "display_name": {
+      "type": "string",
+      "default": ""
+    },
     "is_teacher": {
       "type": "boolean",
       "default": false
+    },
+    "pinned_deck_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": []
     }
   },
   "required": [

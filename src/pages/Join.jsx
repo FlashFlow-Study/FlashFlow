@@ -1,42 +1,54 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { KeyRound, Loader2, CheckCircle2 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { useAuth } from "@/lib/AuthContext";
 
 export default function Join() {
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const [code, setCode] = useState("");
+  const [params] = useSearchParams();
+  const [code, setCode] = useState((params.get("code") || "").toUpperCase());
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
 
   const join = async () => {
     setError("");
-    if (!code.trim()) {
+    const value = code.trim().toUpperCase();
+    if (!value) {
       setError("Enter a join code.");
       return;
     }
     setJoining(true);
     try {
-      const res = await base44.functions.invoke("joinClassroom", {
-        join_code: code.trim().toUpperCase(),
-      });
+      // Groups first: a group code joins the group and opens its page.
+      const groupRes = await base44.functions
+        .invoke("studyGroup", { action: "join", code: value })
+        .catch((e) => ({ data: e?.response?.data || {} }));
+      const groupData = groupRes?.data || {};
+      if (groupData.group) {
+        navigate(`/group/${groupData.group.id}`);
+        return;
+      }
+      if (groupData.error && !groupData.not_group) {
+        setError(groupData.error);
+        return;
+      }
+
+      // Not a group — join it as a class.
+      const res = await base44.functions.invoke("joinClassroom", { join_code: value });
       const data = res?.data || {};
       if (data.error) {
         setError(data.error);
         return;
       }
-      const classroom = data.classroom;
-      if (!classroom) {
-        setError("Couldn't join that classroom.");
+      if (!data.classroom) {
+        setError("Couldn't join with that code.");
         return;
       }
-      setSuccess(classroom);
+      setSuccess(data.classroom);
     } catch (e) {
-      setError(e?.response?.data?.error || e?.data?.error || "Couldn't join that classroom.");
+      setError(e?.response?.data?.error || e?.data?.error || "Couldn't join with that code.");
     } finally {
       setJoining(false);
     }
@@ -57,9 +69,9 @@ export default function Join() {
         <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-5">
           <KeyRound className="w-7 h-7 text-primary" />
         </div>
-        <h1 className="font-display text-4xl text-foreground tracking-tight">Join a class</h1>
+        <h1 className="font-display text-4xl text-foreground tracking-tight">Join a class or group</h1>
         <p className="mt-2 font-body text-sm text-muted-foreground">
-          Enter the code your teacher gave you to access their flashcard sets.
+          Enter the code from your teacher or your study group.
         </p>
 
         {success ? (
@@ -85,14 +97,14 @@ export default function Join() {
                 }}
                 className="px-5 py-3 border border-border font-mono text-xs uppercase tracking-widest hover:border-primary transition-colors rounded-md"
               >
-                Join another class
+                Join another
               </button>
             </div>
           </div>
         ) : (
           <div className="mt-8">
             <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Classroom code
+              Class or group code
             </label>
             <input
               value={code}
@@ -108,7 +120,7 @@ export default function Join() {
               className="mt-5 w-full px-6 py-3.5 bg-primary text-primary-foreground font-mono text-xs uppercase tracking-widest disabled:opacity-40 hover:opacity-90 transition-opacity rounded-md"
             >
               {joining ? <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> : null}
-              {joining ? "Joining…" : "Join class"}
+              {joining ? "Joining…" : "Join"}
             </button>
             {error && <p className="mt-4 font-body text-sm text-destructive">{error}</p>}
           </div>

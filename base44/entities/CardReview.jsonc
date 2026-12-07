@@ -1,0 +1,58 @@
+{
+  "name": "CardReview",
+  "type": "object",
+  "properties": {
+    "user_email": {
+      "type": "string"
+    },
+    "card_id": {
+      "type": "string"
+    },
+    "deck_id": {
+      "type": "string"
+    },
+    "ease": {
+      "type": "number",
+      "default": 2.5
+    },
+    "interval_days": {
+      "type": "number",
+      "default": 0
+    },
+    "due_date": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reps": {
+      "type": "number",
+      "default": 0
+    },
+    "lapses": {
+      "type": "number",
+      "default": 0
+    },
+    "last_reviewed": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "user_email",
+    "card_id",
+    "deck_id"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

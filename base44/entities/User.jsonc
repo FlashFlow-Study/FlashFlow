@@ -7,6 +7,20 @@
         "admin",
         "user"
       ]
+    },
+    "terms_accepted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the user accepted the Terms of Service"
+    },
+    "privacy_accepted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the user accepted the Privacy Policy"
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Version of the policies the user accepted"
     }
   },
   "required": [

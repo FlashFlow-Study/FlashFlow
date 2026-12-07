@@ -3,9 +3,10 @@
   "short_name": "FlashFlow",
   "description": "FlashFlow is a free flashcard app for custom flashcard decks, card reviews, and focused study sessions with spaced repetition.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#F8F9FA",
-  "theme_color": "#4F46E5",
+  "background_color": "#F8FAFC",
+  "theme_color": "#2563EB",
   "icons": [
     {
       "src": "https://base44.app/api/apps/6aa2f176f13d78a264f4a844/files/mp/public/6aa2f176f13d78a264f4a844/de1e4bac2_flashflow_logo.png",

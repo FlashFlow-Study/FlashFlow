@@ -7,6 +7,8 @@ import { useCreators } from "@/hooks/useCreators";
 import { useVerifications } from "@/hooks/useVerifications";
 import UserBadges from "@/components/UserBadges";
 import { useSeo } from "@/lib/useSeo";
+import { deckOwnerId } from "@/lib/deckOwnership";
+import { personName } from "@/lib/personName";
 
 export default function Search() {
   const [params, setParams] = useSearchParams();
@@ -16,7 +18,7 @@ export default function Search() {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const { creatorName } = useCreators(decks);
-  const { badges: deckBadges } = useVerifications(decks.map((d) => d.created_by_id).filter(Boolean));
+  const { badges: deckBadges } = useVerifications(decks.map((d) => deckOwnerId(d)).filter(Boolean));
   const { badges: profileBadges } = useVerifications(profiles.map((p) => p.user_id).filter(Boolean));
   useSeo(
     "Search Flashcards — Browse Public Flashcard Decks | FlashFlow",
@@ -28,7 +30,8 @@ export default function Search() {
       setLoading(true);
       try {
         const all = await base44.entities.Deck.list("-created_date", 200);
-        const publicDecks = all.filter((d) => d.is_public);
+        // Class and group sets are never public listings, whatever the field says.
+        const publicDecks = all.filter((d) => d.is_public && !d.classroom_id);
         setDecks(publicDecks);
         const allProfiles = await base44.entities.Profile.list("-created_date", 200).catch(() => []);
         setProfiles(allProfiles);
@@ -70,7 +73,7 @@ export default function Search() {
 
   const filtered = decks.filter(matches);
   const matchingProfiles = query
-    ? profiles.filter((p) => (p.full_name || "").toLowerCase().includes(query.toLowerCase()))
+    ? profiles.filter((p) => personName(p).toLowerCase().includes(query.toLowerCase()))
     : [];
   const allTags = [...new Set(decks.flatMap((d) => d.tags || []))].sort();
 
@@ -130,11 +133,11 @@ export default function Search() {
                 className="p-4 border border-border bg-card hover:border-primary transition-colors rounded-lg flex items-center gap-3"
               >
                 <span className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-display text-sm font-bold shrink-0">
-                  {(p.full_name || "?").charAt(0).toUpperCase()}
+                  {(personName(p) || "?").charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <p className="font-display text-base text-foreground truncate">{p.full_name || "Unknown"}</p>
+                    <p className="font-display text-base text-foreground truncate">{personName(p) || "Unknown"}</p>
                     <UserBadges verified={profileBadges(p.user_id).verified} admin={profileBadges(p.user_id).admin} />
                   </div>
                   {p.is_teacher && (
@@ -163,7 +166,7 @@ export default function Search() {
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((d, i) => (
             <div key={d.id}>
-              <DeckCard deck={d} index={i} cardCount={counts[d.id]} creatorName={creatorName(d)} badges={deckBadges(d.created_by_id)} />
+              <DeckCard deck={d} index={i} cardCount={counts[d.id]} creatorName={creatorName(d)} badges={deckBadges(deckOwnerId(d))} />
             </div>
           ))}
         </div>

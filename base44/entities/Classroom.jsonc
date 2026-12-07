@@ -20,6 +20,26 @@
         "type": "string"
       },
       "default": []
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "class",
+        "group"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "class"
+    },
+    "subject": {
+      "type": "string",
+      "default": ""
+    },
+    "owner_name": {
+      "type": "string",
+      "default": ""
     }
   },
   "required": [
