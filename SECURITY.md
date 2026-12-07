@@ -4,6 +4,7 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 1.1.0   | :white_check_mark: |
 | 1.0.0   | :exclamation: This version will lose support soon. |
 | 1.0.1   | :exclamation: This version will lose support soon. |
 | 1.0.2   | :exclamation: This version will lose support soon. |
