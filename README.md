@@ -10,7 +10,6 @@
 ![Last commit](https://shields.io)
 ![Repo size](https://shields.io)
 ![Contributors](https://shields.io)
-[![license](https://shields.io)](https://github.com)
 
 
 > A modern, student-focused study platform built for schools.
