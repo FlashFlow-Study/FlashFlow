@@ -1,13 +1,13 @@
 # FlashFlow Study
 
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fflashflowstudy.com&label=flashflowstudy.com&logo=googlechrome&logoColor=white)](https://flashflowstudy.com)
-[![License](https://img.shields.io/github/license/FlashFlow-Study/FlashFlow)](GITHUB_BASE/FlashFlow-Study/FlashFlow/blob/main/LICENSE)
-[![Last commit](https://img.shields.io/github/last-commit/FlashFlow-Study/FlashFlow)](GITHUB_BASE/FlashFlow-Study/FlashFlow/commits/main)
+[![License](https://img.shields.io/github/license/FlashFlow-Study/FlashFlow)](/LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/FlashFlow-Study/FlashFlow)](/commits/main)
 [![Repo size](https://img.shields.io/github/repo-size/FlashFlow-Study/FlashFlow)](GITHUB_BASE/FlashFlow-Study/FlashFlow)
 [![GitHub stars](https://img.shields.io/github/stars/FlashFlow-Study/FlashFlow?style=flat)](GITHUB_BASE/FlashFlow-Study/FlashFlow/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/FlashFlow-Study/FlashFlow?style=flat)](GITHUB_BASE/FlashFlow-Study/FlashFlow/forks)
-[![GitHub issues](https://img.shields.io/github/issues/FlashFlow-Study/FlashFlow)](GITHUB_BASE/FlashFlow-Study/FlashFlow/issues)
-[![Contributors](https://img.shields.io/github/contributors/FlashFlow-Study/FlashFlow)](GITHUB_BASE/FlashFlow-Study/FlashFlow/graphs/contributors)
+[![GitHub forks](https://img.shields.io/github/forks/FlashFlow-Study/FlashFlow?style=flat)](/forks)
+[![GitHub issues](https://img.shields.io/github/issues/FlashFlow-Study/FlashFlow)](/issues)
+[![Contributors](https://img.shields.io/github/contributors/FlashFlow-Study/FlashFlow)](contributors)
 
 [![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev)
