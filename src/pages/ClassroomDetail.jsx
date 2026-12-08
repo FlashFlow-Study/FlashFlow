@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import {
-  Users, KeyRound, Plus, Copy, Check, Loader2, Trash2, Mail,
-  GraduationCap, Layers, Play, User as UserIcon, ClipboardList,
+  Users, Plus, Copy, Check, Loader2, Trash2, Mail, Layers, Play, User as UserIcon, ClipboardList,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";

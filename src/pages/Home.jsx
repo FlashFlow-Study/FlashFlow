@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Plus, BookOpen, Search, Sparkles, Upload, KeyRound, School, GraduationCap } from "lucide-react";
+import { Plus, BookOpen, Search, Upload, KeyRound, School, GraduationCap } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import DeckCard from "@/components/DeckCard";

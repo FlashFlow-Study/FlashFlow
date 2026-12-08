@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Mic, Headphones, ArrowRight, Volume2 } from "lucide-react";
+import { Mic, Headphones, ArrowRight } from "lucide-react";
 import { LANGUAGES, languageLabel } from "@/lib/speech";
 import SpeakButton from "@/components/SpeakButton";
 

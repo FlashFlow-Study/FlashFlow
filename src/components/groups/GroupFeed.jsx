@@ -27,7 +27,7 @@ export default function GroupFeed({ groupId }) {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [groupId]);
 
   const submit = async () => {

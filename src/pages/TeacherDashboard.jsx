@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  GraduationCap, Plus, Pencil, Trash2, Loader2, ClipboardList, ChevronDown, Layers, BookOpen, Calendar, Users,
+  GraduationCap, Plus, Pencil, Trash2, ClipboardList, ChevronDown, Layers, BookOpen, Calendar, Users,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -11,7 +11,7 @@ import {
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { modeLabel, goalLabel } from "@/lib/assignments";
-import { completionStatus, statusBadgeClass, latenessSuffix, fmtDate } from "@/lib/assignmentStatus";
+import { completionStatus, statusBadgeClass, fmtDate } from "@/lib/assignmentStatus";
 import AssignmentFormDialog from "@/components/teacher/AssignmentFormDialog";
 import AssignmentOverview from "@/components/teacher/AssignmentOverview";
 import StudentDetailDialog from "@/components/teacher/StudentDetailDialog";
