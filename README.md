@@ -100,21 +100,24 @@ See the project's source code and configuration for the specific technologies cu
 
 ## 🤝 Contributing
 
-FlashFlow Study is currently primarily developed as an independent project.
+FlashFlow Study is primarily developed solo, but is open and welcome to contribution.
 
-If you have suggestions, find a bug, or would like to contribute, please open an issue or contact the project maintainer.
+If you have suggestions, find a bug, or would like to contribute, please open an issue, suggest a change via a PR, or contact Fiyin Ekisola (or another admin)
+
+> [!IMPORTANT]
+> Contributors need to sign the CLA before a pull request can be merged.
 
 ### Reporting a security issue
 
 Please **do not publicly disclose sensitive security vulnerabilities** through a GitHub issue.
 
-Instead, contact the project maintainer privately with details of the issue so that it can be investigated.
+Instead, contact a FlashFlow Study Admin privately with details of the issue so that it can be investigated.
 
 ## 📄 Licence
 
-This project is currently **not licensed for unrestricted reuse**.
+This project is currently licenced under **AGPL -3.0.**
 
-Unless otherwise stated, the source code and other materials in this repository remain the property of the project author.
+Users who with to contribute should read ```CONTRIBUTING.md```and the CLA.
 
 ## 🌐 Website
 
