@@ -25,7 +25,7 @@ export default function GroupSessions({ groupId, decks }) {
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [groupId]);
 
   const now = Date.now();

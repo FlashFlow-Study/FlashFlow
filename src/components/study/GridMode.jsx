@@ -69,7 +69,7 @@ export default function GridMode({ cards, onExit, onComplete, deck }) {
 
   useEffect(() => {
     startNew();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   // Countdown: 3, 2, 1 — the wall-clock timer starts the instant it hits 0.
@@ -147,7 +147,7 @@ export default function GridMode({ cards, onExit, onComplete, deck }) {
         /* ignore */
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [allMatched]);
 
   const handleSelect = (tile) => {

@@ -24,7 +24,6 @@ export function useStudentNames(members) {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   const nameFor = (member) =>

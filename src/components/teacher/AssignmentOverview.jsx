@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { Search, ArrowUpDown, CheckCircle2, Clock, AlertCircle, Circle, RotateCcw } from "lucide-react";
+import { Search, ArrowUpDown, CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import {
   completionStatus,
   statusBadgeClass,
@@ -8,7 +8,6 @@ import {
   studentPct,
   fmtDate,
 } from "@/lib/assignmentStatus";
-import { modeLabel } from "@/lib/assignments";
 import { useStudentNames } from "@/hooks/useStudentNames";
 
 const SORTS = [

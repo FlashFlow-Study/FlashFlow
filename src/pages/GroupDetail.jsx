@@ -53,7 +53,7 @@ export default function GroupDetail() {
 
   useEffect(() => {
     if (state === "ready") loadDecks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [state, id]);
 
   const leave = async () => {

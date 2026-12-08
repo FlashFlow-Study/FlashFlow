@@ -33,7 +33,7 @@ export default function AddDeckDialog({ open, onOpenChange, groupId, existingIds
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [open, user?.id]);
 
   const add = async (deckId) => {

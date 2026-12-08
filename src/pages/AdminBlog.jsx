@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Loader2, Save, Trash2, Pencil, Plus, X, ImagePlus } from "lucide-react";
+import { Loader2, Save, Trash2, Pencil, X, ImagePlus } from "lucide-react";
 import { format } from "date-fns";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -46,7 +45,7 @@ export default function AdminBlog() {
     }
     if (!author) setAuthor(user?.display_name || user?.full_name || "FlashFlow");
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [isAdmin]);
 
   const onImage = async (e) => {
