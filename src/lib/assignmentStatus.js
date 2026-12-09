@@ -1,7 +1,22 @@
 // Completion status + lateness helpers for the Teacher Dashboard.
 // Lateness is always expressed in whole calendar days.
 
-function dayOnly(d) {
+// Date-only strings like "2026-12-09" are parsed by `new Date` as UTC
+// midnight; in time zones west of UTC that instant is still the previous
+// local calendar day, so resetting the local hours would keep the wrong
+// day. Build local midnight from the components instead.
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Returns a Date at local midnight for the given date/time input.
+ * @param {string | number | Date} d
+ * @returns {Date}
+ */
+export function dayOnly(d) {
+  if (typeof d === "string" && DATE_ONLY_RE.test(d)) {
+    const [year, month, day] = d.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  }
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);
   return x;
