@@ -1,5 +1,6 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
 import { shuffle } from '../../shared/liveGame.ts';
+import { fetchAllPages } from '../../shared/fetchAllPages.ts';
 
 export default async function(req) {
   try {
@@ -17,7 +18,14 @@ export default async function(req) {
     const players = await base44.asServiceRole.entities.LivePlayer.filter({ game_id }, undefined, 250);
     if (!players.length) return Response.json({ error: 'No players have joined yet' }, { status: 400 });
 
-    const cards = await base44.asServiceRole.entities.Card.filter({ deck_id: game.deck_id }, 'order', 200);
+    // Walk every page so decks with more than one page of cards never start
+    // with the tail silently cut off (issue #45: a hard 200-card limit).
+    const cards = await fetchAllPages<any>((cursor) =>
+      base44.asServiceRole.entities.Card.filter(
+        { deck_id: game.deck_id },
+        { sort: 'order', limit: 5000, cursor }
+      )
+    );
     if (!cards.length) return Response.json({ error: 'This deck has no cards' }, { status: 400 });
     const card_order = shuffle(cards.map(c => c.id));
     const total = card_order.length;
