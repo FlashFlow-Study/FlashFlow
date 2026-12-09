@@ -6,6 +6,7 @@
 // the same email, and whether it is the earliest one. It reveals nothing about
 // the other records beyond their existence and the original's created date.
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { findDuplicateMatches } from '../../shared/duplicateAccount.ts';
 
 export default async function (req) {
   try {
@@ -24,20 +25,23 @@ export default async function (req) {
     }
 
     // User records are only listable with the service role; match on the
-    // trimmed, lowercased email so casing never hides a duplicate.
-    const users = await base44.asServiceRole.entities.User.list('-created_date', 2000);
-    const matches = (Array.isArray(users) ? users : [])
-      .filter((u) => String(u.email || '').trim().toLowerCase() === email)
-      .sort((a, b) => new Date(a.created_date).getTime() - new Date(b.created_date).getTime());
+    // trimmed, lowercased email so casing never hides a duplicate. Walk every
+    // cursor page instead of the newest 2,000 records: a matching account
+    // older than that page must not be missed (issue #40).
+    const users: any[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const page: any = await base44.asServiceRole.entities.User.filter(
+        {},
+        { sort: '-created_date', limit: 5000, cursor }
+      );
+      if (!page || !Array.isArray(page.items) || !page.items.length) break;
+      users.push(...page.items);
+      if (!page.has_more || !page.next_cursor) break;
+      cursor = page.next_cursor;
+    }
 
-    const original = matches[0] || null;
-
-    return Response.json({
-      duplicate: matches.length > 1,
-      is_original: !!original && original.id === user.id,
-      original_created_date: original?.created_date || null,
-      account_count: matches.length,
-    });
+    return Response.json(findDuplicateMatches(users, email, user.id));
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
