@@ -1,25 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.44';
-
-// Normalise an answer for short-answer comparison: trim, lowercase, strip
-// punctuation, collapse whitespace.
-function normalize(s) {
-  return String(s || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[.,/#!$%^&*;:{}=\-_`~()?"']/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function shortAnswerCorrect(answer, correct) {
-  const a = normalize(answer);
-  const c = normalize(correct);
-  if (!a || !c) return false;
-  if (a === c) return true;
-  // Whole-word containment: correct answer appears as a discrete word/phrase.
-  const escaped = c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|\\W)${escaped}(\\W|$)`, "i").test(a);
-}
+import { shortAnswerCorrect } from '../../shared/examAnswer.ts';
 
 export default async function(req) {
   try {
