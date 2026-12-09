@@ -41,15 +41,22 @@ export default async function(req) {
       terminated: true
     });
     if (terminated.length > 0) {
-      await base44.asServiceRole.entities.Ban.create({
-        user_id: user.id,
-        full_name: user.full_name || '',
-        email: user.email || '',
-        reason: EVASION_REASON,
-        banned_date: new Date().toISOString(),
-        status: 'banned',
-        source: 'auto_moderation'
+      // Repeating the check for the same account must not stack duplicate
+      // ban records — create only when no ban exists for this user yet.
+      const existingBans = await base44.asServiceRole.entities.Ban.filter({
+        user_id: user.id
       });
+      if (existingBans.length === 0) {
+        await base44.asServiceRole.entities.Ban.create({
+          user_id: user.id,
+          full_name: user.full_name || '',
+          email: user.email || '',
+          reason: EVASION_REASON,
+          banned_date: new Date().toISOString(),
+          status: 'banned',
+          source: 'auto_moderation'
+        });
+      }
       return Response.json({ banned: true });
     }
     return Response.json({ banned: false });
