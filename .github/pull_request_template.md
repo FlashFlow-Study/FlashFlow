@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **Sign the CLA before this can be merged.** The CLA bot will comment on this PR. Reply with the exact sentence it shows, in a new comment. You only need to do this once.
+> **Sign the CLA before this can be merged.** The CLA bot will comment on the PR. Reply with the exact sentence it shows, in a new comment. You only need to do this once.
 
 ## What
 
