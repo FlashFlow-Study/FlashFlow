@@ -625,6 +625,10 @@ export default async function (req: Request): Promise<Response> {
       if (!startsAt || Number.isNaN(new Date(startsAt).getTime())) {
         return Response.json({ error: "Pick a date and time." }, { status: 400 });
       }
+      // Allow a minute of clock skew between the browser and the server.
+      if (new Date(startsAt).getTime() < Date.now() - 60_000) {
+        return Response.json({ error: "Pick a date and time in the future." }, { status: 400 });
+      }
 
       const deck = await svc.entities.Deck.get(String(body?.deckId || "")).catch((e: any) =>
         e.status === 404 ? null : Promise.reject(e)
