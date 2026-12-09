@@ -3,15 +3,15 @@
 
 ## What
 
-<!-- What did you change? Name the files and the behaviour. -->
+What did you change? Name the files and the behaviour.
 
 ## Why
 
-<!-- Link the issue (for example "fixes #44") and explain the reason. -->
+Link the issue (for example "fixes #44") and explain the reason.
 
 ## Testing
 
-<!-- The commands you ran and the results, for example `npm test` - 10 passed. -->
+The commands you ran and the results, for example `npm test` - 10 passed.
 
 - [ ] `npm run lint` passes
 - [ ] `npm test` passes
