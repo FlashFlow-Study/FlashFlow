@@ -1,4 +1,5 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
+import { countStarsByDeck } from '../../shared/creatorDeckStats.ts';
 
 // Per-deck star counts for a creator's public decks. Star records are private to
 // the person who gave them, so the totals are counted here with the service role.
@@ -20,10 +21,21 @@ export default async function (req) {
     const ids = publicDecks.map((d) => d.id);
     const stars = {};
     if (ids.length) {
-      const rows = await svc.entities.UserCardStar.filter({ deck_id: { $in: ids } }, undefined, 5000).catch(() => []);
-      (rows || []).forEach((r) => {
-        if (r.deck_id) stars[r.deck_id] = (stars[r.deck_id] || 0) + 1;
-      });
+      // Walk every cursor page: a single 5,000-row page silently underreports
+      // totals once a creator's stars exceed it (issue #38).
+      const rows: any[] = [];
+      let cursor: string | null = null;
+      for (;;) {
+        const page: any = await svc.entities.UserCardStar.filter(
+          { deck_id: { $in: ids } },
+          { limit: 5000, cursor }
+        ).catch(() => null);
+        if (!page || !Array.isArray(page.items) || !page.items.length) break;
+        rows.push(...page.items);
+        if (!page.has_more || !page.next_cursor) break;
+        cursor = page.next_cursor;
+      }
+      countStarsByDeck(rows, stars);
     }
 
     return Response.json({
