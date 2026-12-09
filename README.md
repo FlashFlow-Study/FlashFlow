@@ -117,7 +117,7 @@ Instead, contact a FlashFlow Study Admin privately with details of the issue so 
 
 This project is currently licenced under **AGPL -3.0.**
 
-Users who with to contribute should read ```CONTRIBUTING.md```and the CLA.
+Users who wish to contribute should read ```CONTRIBUTING.md```and the CLA.
 
 ## 🌐 Website
 

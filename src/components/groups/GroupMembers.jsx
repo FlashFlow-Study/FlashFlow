@@ -39,16 +39,18 @@ export default function GroupMembers({ groupId }) {
           {members.map((member) => (
             <li
               key={member.user_id}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 border rounded-full ${
-                member.is_me ? "border-primary/40 bg-primary/5" : "border-border"
-              }`}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 border rounded-full ${member.is_me ? "border-primary/40 bg-primary/5" : "border-border"
+                }`}
             >
               <span className="w-6 h-6 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-display text-xs font-bold shrink-0">
                 {(member.name || "?").charAt(0).toUpperCase()}
               </span>
               <span className="font-body text-sm text-foreground truncate max-w-[12rem]">{member.name}</span>
               {member.is_creator && (
-                <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Group admin" title="Group admin" />
+                <span title="Group admin" >
+                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Group admin" />
+                </span>
+
               )}
             </li>
           ))}
