@@ -13,7 +13,7 @@
 [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://mozilla.org)
-[![TypeScript](https://img.shields.io.badge/TypeScript-20232A?logo=typescript&logoColor=3178C6)](https://typescriptlang.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-20232A?logo=typescript&logoColor=3178C6)](https://typescriptlang.org)
 
 
 
