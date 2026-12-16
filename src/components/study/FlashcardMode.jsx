@@ -130,6 +130,7 @@ export default function FlashcardMode({ cards, onExit, onComplete, onSwapCard, i
         {isTwoLanguages && (
           <button
             onClick={() => setAutoPlay((v) => !v)}
+            aria-pressed={autoPlay}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 border font-mono text-[10px] uppercase tracking-widest transition-colors rounded-md shrink-0 ${
               autoPlay ? "border-primary text-primary" : "border-border text-muted-foreground hover:text-foreground"
             }`}

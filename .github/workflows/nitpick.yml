@@ -1,0 +1,19 @@
+name: Nitpick
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: NitpickCode/nitpick@v1
+        with:
+          ai-api-key: ${{ secrets.AI_API_KEY }}
+          app-id: ${{ secrets.NITPICK_APP_ID }}
+          private-key: ${{ secrets.NITPICK_PRIVATE_KEY }}
