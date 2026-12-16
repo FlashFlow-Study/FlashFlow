@@ -23,6 +23,8 @@ FlashFlow Study is a web-based learning platform designed to make revision and c
 
 It was originally created as a practical alternative to existing study tools, with a focus on **simplicity, classroom integration and privacy-conscious design**.
 
+![FlashFlow signed-out homepage showing the navigation sidebar and flashcard introduction](docs/images/flashflow-home.png)
+
 ## ✨ Features
 
 ### 👨‍🎓 For Students
