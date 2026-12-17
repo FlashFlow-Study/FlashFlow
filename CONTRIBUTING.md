@@ -1,4 +1,4 @@
-# Contributing to FlashFlow Study 
+# Contributing to FlashFlow Study
 
 Thank you for helping build **FlashFlow Study** (`flashflowstudy.com`)! We welcome bug fixes, new study features, UI improvements, and documentation updates.
 
