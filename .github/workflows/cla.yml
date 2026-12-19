@@ -1,4 +1,5 @@
 name: "CLA Assistant"
+
 on:
   issue_comment:
     types: [created]
@@ -6,6 +7,7 @@ on:
     types: [opened, closed, synchronize]
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
   statuses: write
@@ -20,6 +22,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: 'signatures/cla.json'
-          path-to-document: 'https://github.com'
-          branch: 'main'
+          path-to-document: 'https://github.com/FlashFlow-Study/FlashFlow/blob/main/CLA.md'
+          branch: 'cla-signatures'
           allowlist: 'fiyinekisola,FlashFlow-Study,dependabot[bot]'
