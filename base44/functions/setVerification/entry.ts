@@ -26,8 +26,10 @@ export default async function (req) {
     }
 
     const svc = base44.asServiceRole;
-    const all = await svc.entities.User.list('-created_date', 500);
-    const target = (all || []).find((u) => u.id === userId);
+    const target = await svc.entities.User.get(userId).catch(
+      (e) => (e.status === 404 ? null : Promise.reject(e))
+    );
+
     if (!target) return Response.json({ error: 'User not found' }, { status: 404 });
     if (target.role === 'admin') {
       return Response.json({ error: 'Admins are verified automatically.' }, { status: 400 });
