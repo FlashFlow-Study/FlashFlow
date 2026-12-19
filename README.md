@@ -13,6 +13,8 @@
 [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://mozilla.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-20232A?logo=typescript&logoColor=3178C6)](https://typescriptlang.org)
+
 
 
 > A modern, student-focused study platform built for schools.
@@ -20,6 +22,8 @@
 FlashFlow Study is a web-based learning platform designed to make revision and classroom study simpler for students and teachers.
 
 It was originally created as a practical alternative to existing study tools, with a focus on **simplicity, classroom integration and privacy-conscious design**.
+
+![FlashFlow signed-out homepage showing the navigation sidebar and flashcard introduction](docs/images/flashflow-home.png)
 
 ## ✨ Features
 
@@ -117,7 +121,7 @@ Instead, contact a FlashFlow Study Admin privately with details of the issue so 
 
 This project is currently licenced under **AGPL -3.0.**
 
-Users who with to contribute should read ```CONTRIBUTING.md```and the CLA.
+Users who wish to contribute should read ```CONTRIBUTING.md```and the CLA.
 
 ## 🌐 Website
 
