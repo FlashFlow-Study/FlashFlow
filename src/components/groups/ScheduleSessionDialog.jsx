@@ -6,6 +6,12 @@ import { GROUP_MODES, groupAction, groupError } from "@/lib/studyGroups";
 const fieldClass =
   "w-full mt-1.5 px-3 py-2.5 bg-background border border-border font-body text-sm focus:outline-none focus:border-primary rounded-md";
 
+function todayLocal() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 export default function ScheduleSessionDialog({ open, onOpenChange, groupId, decks, onScheduled }) {
   const [deckId, setDeckId] = useState("");
   const [mode, setMode] = useState("flashcards");
@@ -28,6 +34,10 @@ export default function ScheduleSessionDialog({ open, onOpenChange, groupId, dec
     const startsAt = new Date(`${date}T${time}`);
     if (Number.isNaN(startsAt.getTime())) {
       setError("That date and time doesn't look right.");
+      return;
+    }
+    if (startsAt.getTime() <= Date.now()) {
+      setError("Pick a date and time in the future.");
       return;
     }
     setSaving(true);
@@ -85,7 +95,7 @@ export default function ScheduleSessionDialog({ open, onOpenChange, groupId, dec
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Date</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={fieldClass} />
+              <input type="date" min={todayLocal()} value={date} onChange={(e) => setDate(e.target.value)} className={fieldClass} />
             </div>
             <div>
               <label className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Time</label>
