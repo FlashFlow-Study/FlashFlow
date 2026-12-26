@@ -1,0 +1,102 @@
+name: CLA stale check
+
+# Re-pings PRs that are blocked only on an unsigned CLA, and closes them if the
+# author never responds. Runs once a day; can also be triggered by hand.
+
+on:
+  schedule:
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  checks: read
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Nudge or close unsigned PRs
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const NUDGE_AFTER_DAYS = 3;
+            const CLOSE_AFTER_DAYS = 7;   // set to 0 to never close automatically
+            const DRY_RUN = false;        // true logs what it would do and changes nothing
+            const MARKER = '<!-- cla-stale-nudge -->';
+
+            const { owner, repo } = context.repo;
+            const DAY = 86400000;
+            const now = Date.now();
+
+            const prs = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open', per_page: 100,
+            });
+
+            for (const pr of prs) {
+              try {
+                // Bots (dependabot, renovate) are allowlisted and never need to sign.
+                if (pr.user.login.endsWith('[bot]')) continue;
+                if (pr.user.login === owner) continue;
+
+                const { data: checks } = await github.rest.checks.listForRef({
+                  owner, repo, ref: pr.head.sha, per_page: 100,
+                });
+                const cla = checks.check_runs.find((c) => /CLA/i.test(c.name));
+                if (!cla || cla.conclusion !== 'failure') continue;
+
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner, repo, issue_number: pr.number, per_page: 100,
+                });
+                const alreadyNudged = comments.some((c) => (c.body || '').includes(MARKER));
+
+                // Measure idle time from real activity, ignoring our own marker
+                // comments so a nudge doesn't reset the clock.
+                const humanComments = comments.filter((c) => !(c.body || '').includes(MARKER));
+                const lastTouch = Math.max(
+                  new Date(pr.created_at).getTime(),
+                  ...humanComments.map((c) => new Date(c.created_at).getTime()),
+                );
+                const idleDays = (now - lastTouch) / DAY;
+
+                if (CLOSE_AFTER_DAYS > 0 && idleDays >= CLOSE_AFTER_DAYS) {
+                  const body = [
+                    MARKER,
+                    '',
+                    `Closing this for now: it has been ${Math.floor(idleDays)} days and the CLA is still unsigned, so it cannot be merged.`,
+                    '',
+                    'Nothing is lost. Sign by replying with the exact sentence the CLA bot posted, then reopen the PR or say so here and I will take another look.',
+                  ].join('\n');
+
+                  if (!DRY_RUN) {
+                    await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+                    await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+                  }
+                  core.info(`#${pr.number} ${pr.user.login}: closed after ${Math.floor(idleDays)}d`);
+                  continue;
+                }
+
+                if (idleDays >= NUDGE_AFTER_DAYS && !alreadyNudged) {
+                  const body = [
+                    MARKER,
+                    '',
+                    'Still waiting on the CLA for this one, so it cannot be merged yet.',
+                    '',
+                    'Reply with the exact sentence the CLA bot posted above, in a new comment, and the check will go green within a minute. One signature covers every PR you open afterwards.',
+                    '',
+                    'Separately, if the CI check is also red, that one is about your code rather than the CLA. Run `npm run lint`, `npm test` and `npm run build` locally and the failing step usually names the file to look at.',
+                  ].join('\n');
+
+                  if (!DRY_RUN) {
+                    await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+                  }
+                  core.info(`#${pr.number} ${pr.user.login}: nudged at ${Math.floor(idleDays)}d`);
+                }
+              } catch (error) {
+                // One bad PR shouldn't stop the rest of the run.
+                core.warning(`#${pr.number}: ${error.message}`);
+              }
+            }
