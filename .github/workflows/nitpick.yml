@@ -20,5 +20,5 @@ jobs:
       - uses: NitpickCode/nitpick@v1
         with:
           review-token: ${{ secrets.NITPICK_REVIEW_TOKEN }}
-          ai-api-key: ${{ secrets.GEMINI_API_KEY }}
+          ai-api-key: ${{ secrets.AI_API_KEY }}
           human-reviewers: fiyinekisola, alosikeniyif
