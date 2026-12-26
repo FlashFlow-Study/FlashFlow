@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Nudge or close unsigned PRs
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const NUDGE_AFTER_DAYS = 3;
